@@ -193,7 +193,7 @@ export default function ContactSection() {
               </a>
             </div>
 
-            {contact.address && (
+            {contact.show_location_map !== false && contact.address && (
               <a
                 href={contact.google_maps_url || (contact.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(contact.address)}` : "https://maps.app.goo.gl/XCxniFWMMtnfw2MJA")}
                 target="_blank"

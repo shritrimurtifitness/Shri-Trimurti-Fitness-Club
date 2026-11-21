@@ -648,7 +648,7 @@ export default function AdminSettings() {
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-muted-foreground mt-0.5">Control whether the interactive Google Map embed is displayed to visitors on the landing page</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">Control whether the interactive Google Map embed and turn-by-turn directions button are displayed to visitors on the landing page</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
