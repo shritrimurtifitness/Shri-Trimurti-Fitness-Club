@@ -540,8 +540,10 @@ All routes are mounted under `/api`.
 ### 6.12 Arena Settings, Gallery & Testimonials (`/api/settings`, `/api/gallery`, `/api/testimonials`)
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| `GET` | `/settings` | Public | Get public settings (UPI ID, QR URL, timings, phone, Google Rating) |
-| `PUT` | `/settings` | Bearer | Update arena configuration, UPI details, and tax rates |
+| `GET` | `/settings` | Public | Get public settings (UPI ID, QR URL, timings, phone, Google Rating, map/testimonials visibility) |
+| `PUT` | `/settings` | Bearer | Update arena configuration, UPI details, tax rates, and visibility toggles |
+| `PATCH`| `/settings/toggle-testimonials` | Bearer | Toggle landing page testimonials & review visibility on/off |
+| `PATCH`| `/settings/toggle-location-map` | Bearer | Toggle landing page interactive Google Maps embed visibility on/off |
 | `POST` | `/settings/upload-qr` | Bearer | Upload official arena UPI QR graphic to Cloudinary |
 | `POST` | `/settings/purge-test-data` | Bearer (Admin) | Purges all test bookings, payments, customer accounts, and logs while preserving Cricket Turf, Football Turf, time slots, pricing plans, and admin/staff accounts |
 | `POST` | `/settings/reset-data` | Bearer (Admin) | Destructive total factory reset wiping turfs, pricing, slot templates, bookings, and customer data |

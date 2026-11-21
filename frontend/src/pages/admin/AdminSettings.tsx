@@ -62,6 +62,8 @@ export default function AdminSettings() {
 
   const [showTestimonials, setShowTestimonials] = useState(false);
   const [togglingTestimonials, setTogglingTestimonials] = useState(false);
+  const [showLocationMap, setShowLocationMap] = useState(true);
+  const [togglingLocationMap, setTogglingLocationMap] = useState(false);
 
   const [savingContact, setSavingContact] = useState(false);
 
@@ -96,6 +98,7 @@ export default function AdminSettings() {
       setUpiId(res.data.upi_id || "harshvardhanp@slc");
       setUpiQrUrl(res.data.upi_qr_url || "https://res.cloudinary.com/dvie6djfw/image/upload/v1794394762/shri-trimurti-fitness-club/upi-qr/active_upi_qr.png");
       setShowTestimonials(res.data.show_testimonials === true);
+      setShowLocationMap(res.data.show_location_map !== false);
       setLoyaltyEnabled(res.data.loyalty_enabled ?? true);
       setLoyaltyCoinsPerSlot(Number(res.data.loyalty_coins_per_slot) || 10);
       setLoyaltyMilestoneTarget(Number(res.data.loyalty_milestone_target) || 20);
@@ -193,6 +196,20 @@ export default function AdminSettings() {
       toast.error("Failed to update testimonials visibility");
     } finally {
       setTogglingTestimonials(false);
+    }
+  };
+
+  const handleToggleLocationMap = async (val: boolean) => {
+    setTogglingLocationMap(true);
+    try {
+      const res = await api.patch('/settings/toggle-location-map', { show_location_map: val });
+      const newStatus = typeof res.data?.show_location_map === 'boolean' ? res.data.show_location_map : val;
+      setShowLocationMap(newStatus);
+      toast.success(newStatus ? "Location map enabled on landing page!" : "Location map hidden from landing page.");
+    } catch {
+      toast.error("Failed to update location map visibility");
+    } finally {
+      setTogglingLocationMap(false);
     }
   };
 
@@ -302,7 +319,8 @@ export default function AdminSettings() {
         gateway_percent: parseFloat(gatewayPercent) || 0,
         gst_percent: parseFloat(gstPercent) || 0,
         upi_id: upiId,
-        upi_qr_url: upiQrUrl
+        upi_qr_url: upiQrUrl,
+        show_location_map: showLocationMap
       });
       toast.success("Settings updated!");
     } catch { toast.error("Failed to update settings"); }
@@ -602,6 +620,46 @@ export default function AdminSettings() {
                       disabled={togglingTestimonials}
                       onCheckedChange={handleToggleTestimonials}
                       aria-label="Toggle testimonials section visibility"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              {/* Landing Page Google Map Visibility */}
+              <section className="bg-card border border-border rounded-2xl p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                      showLocationMap ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-muted text-muted-foreground border border-border'
+                    }`}>
+                      <MapPin className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="font-heading font-bold text-sm sm:text-base text-foreground">Landing Page Google Map</h4>
+                        {showLocationMap ? (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-bold text-emerald-400">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            Live
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-[10px] font-bold text-zinc-400">
+                            Hidden
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5">Control whether the interactive Google Map embed is displayed to visitors on the landing page</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5 self-end sm:self-center shrink-0">
+                    <span className="text-xs font-semibold text-muted-foreground hidden sm:inline">
+                      {showLocationMap ? 'Enabled' : 'Disabled'}
+                    </span>
+                    <Switch
+                      checked={showLocationMap}
+                      disabled={togglingLocationMap}
+                      onCheckedChange={handleToggleLocationMap}
+                      aria-label="Toggle location map section visibility"
                     />
                   </div>
                 </div>

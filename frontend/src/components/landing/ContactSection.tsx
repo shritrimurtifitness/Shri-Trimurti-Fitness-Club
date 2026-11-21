@@ -14,6 +14,7 @@ interface ContactInfo {
   working_hours: string;
   map_embed_url?: string;
   google_maps_url?: string;
+  show_location_map?: boolean;
 }
 
 export default function ContactSection() {
@@ -24,6 +25,7 @@ export default function ContactSection() {
     working_hours: "Mon–Sun: 6:00 AM – 12:00 AM",
     google_maps_url: "https://maps.app.goo.gl/XCxniFWMMtnfw2MJA",
     map_embed_url: "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3821.6516423908665!2d74.120735!3d16.6943068!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bc1adfbed242d0d%3A0x78d9a54fdca8460e!2sShri%20Trimurti%20Fitness%20Club!5e0!3m2!1sen!2sin!4v1794397156504!5m2!1sen!2sin",
+    show_location_map: true,
   });
 
   const [formName, setFormName] = useState("");
@@ -45,6 +47,7 @@ export default function ContactSection() {
             working_hours: res.data.working_hours || prev.working_hours,
             google_maps_url: res.data.google_maps_url || prev.google_maps_url,
             map_embed_url: res.data.map_embed_url || prev.map_embed_url,
+            show_location_map: res.data.show_location_map !== false,
           }));
         }
       })
@@ -281,24 +284,26 @@ export default function ContactSection() {
           </div>
         </div>
 
-        {/* Embedded Map */}
-        <div className="rounded-2xl sm:rounded-3xl overflow-hidden border border-border bg-card min-h-[340px] shadow-sm max-w-6xl mx-auto">
-          {mapSrc ? (
-            <iframe
-              title="SHRI TRIMURTI FITNESS CLUB location map"
-              src={mapSrc}
-              className="w-full h-[360px] sm:h-[420px]"
-              style={{ border: 0 }}
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              allowFullScreen
-            />
-          ) : (
-            <div className="w-full h-[360px] flex items-center justify-center text-muted-foreground text-sm">
-              {contact.address || "Near Yashwant Bank, Kuditre Factory , Koparde"}
-            </div>
-          )}
-        </div>
+        {/* Embedded Map (Conditionally rendered based on admin settings) */}
+        {contact.show_location_map !== false && (
+          <div className="rounded-2xl sm:rounded-3xl overflow-hidden border border-border bg-card min-h-[340px] shadow-sm max-w-6xl mx-auto animate-in fade-in duration-300">
+            {mapSrc ? (
+              <iframe
+                title="SHRI TRIMURTI FITNESS CLUB location map"
+                src={mapSrc}
+                className="w-full h-[360px] sm:h-[420px]"
+                style={{ border: 0 }}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                allowFullScreen
+              />
+            ) : (
+              <div className="w-full h-[360px] flex items-center justify-center text-muted-foreground text-sm">
+                {contact.address || "Near Yashwant Bank, Kuditre Factory , Koparde"}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

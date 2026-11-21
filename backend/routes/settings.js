@@ -40,6 +40,7 @@ router.get('/contact', async (req, res) => {
         gateway_percent: 2.00, gst_percent: 18.00,
         google_rating: 4.6, google_reviews_count: 150, google_maps_url: 'https://maps.app.goo.gl/XCxniFWMMtnfw2MJA',
         show_testimonials: false,
+        show_location_map: true,
         upi_id: 'harshvardhanp@slc',
         upi_qr_url: 'https://res.cloudinary.com/dvie6djfw/image/upload/v1794394762/shri-trimurti-fitness-club/upi-qr/active_upi_qr.png'
       });
@@ -76,6 +77,31 @@ router.patch('/toggle-testimonials', authMiddleware, async (req, res) => {
   }
 });
 
+// Admin: Toggle location map visibility on landing page
+router.patch('/toggle-location-map', authMiddleware, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const hasExplicit = typeof body.show_location_map === 'boolean';
+
+    const query = hasExplicit
+      ? 'UPDATE site_settings SET show_location_map = $1, updated_at = NOW() WHERE id = 1 RETURNING *'
+      : 'UPDATE site_settings SET show_location_map = NOT COALESCE(show_location_map, true), updated_at = NOW() WHERE id = 1 RETURNING *';
+
+    const params = hasExplicit ? [body.show_location_map] : [];
+    const result = await pool.query(query, params);
+
+    await cache.del('site:settings');
+    await logAction(req.user.id, 'TOGGLE_LOCATION_MAP_VISIBILITY', `Set show_location_map to ${result.rows[0]?.show_location_map}`);
+
+    req.app.get('io').emit('settings_updated');
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('Error toggling location map visibility:', err);
+    res.status(500).json({ error: 'Server error: ' + err.message });
+  }
+});
+
 // Update site settings (Admin only)
 router.put('/contact', authMiddleware, async (req, res) => {
   const { 
@@ -84,6 +110,7 @@ router.put('/contact', authMiddleware, async (req, res) => {
     gateway_percent, gst_percent,
     google_rating, google_reviews_count, google_maps_url,
     show_testimonials,
+    show_location_map,
     upi_id, upi_qr_url
   } = req.body;
 
@@ -106,6 +133,7 @@ router.put('/contact', authMiddleware, async (req, res) => {
           show_testimonials = COALESCE($14, show_testimonials),
           upi_id = COALESCE($15, upi_id),
           upi_qr_url = COALESCE($16, upi_qr_url),
+          show_location_map = COALESCE($17, show_location_map),
           updated_at = NOW()
       WHERE id = 1
       RETURNING *
@@ -115,8 +143,9 @@ router.put('/contact', authMiddleware, async (req, res) => {
       facebook_url, instagram_url, twitter_url, map_embed_url,
       gateway_percent, gst_percent,
       google_rating, google_reviews_count, google_maps_url,
-      show_testimonials,
-      upi_id, upi_qr_url
+      typeof show_testimonials === 'boolean' ? show_testimonials : null,
+      upi_id, upi_qr_url,
+      typeof show_location_map === 'boolean' ? show_location_map : null
     ]);
     
     await cache.del('site:settings'); // Invalidate settings cache
