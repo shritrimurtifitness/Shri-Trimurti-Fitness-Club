@@ -146,6 +146,7 @@ app.use('/api/coupons', require('./routes/coupons'));
 app.use('/api/retention', require('./routes/retention'));
 app.use('/api/loyalty', require('./routes/loyalty'));
 app.use('/api/gate', require('./routes/gate'));
+app.use('/api/reviews', require('./routes/reviews'));
 
 // 1-Tap Admin Quick Verification Short Links
 if (bookingsRoutes.handleQuickVerify) {
@@ -323,6 +324,26 @@ server.listen(PORT, async () => {
       )
     `);
     
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS google_reviews (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        review_id TEXT UNIQUE NOT NULL,
+        reviewer_name TEXT NOT NULL,
+        reviewer_photo_url TEXT,
+        star_rating INTEGER NOT NULL,
+        comment TEXT,
+        review_created_at TIMESTAMP WITH TIME ZONE,
+        review_updated_at TIMESTAMP WITH TIME ZONE,
+        reply_comment TEXT,
+        reply_updated_at TIMESTAMP WITH TIME ZONE,
+        is_replied BOOLEAN DEFAULT FALSE,
+        replied_by TEXT DEFAULT 'gemini-ai',
+        raw_payload JSONB,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+      )
+    `);
 
     console.log('[MIGRATION] Schema ready');
 

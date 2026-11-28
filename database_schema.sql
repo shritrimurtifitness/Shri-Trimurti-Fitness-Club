@@ -980,6 +980,28 @@ ALTER TABLE ONLY public.tournament_registrations
 
 
 --
+-- Name: google_reviews; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE IF NOT EXISTS public.google_reviews (
+    id uuid DEFAULT gen_random_uuid() NOT NULL PRIMARY KEY,
+    review_id text NOT NULL UNIQUE,
+    reviewer_name text NOT NULL,
+    reviewer_photo_url text,
+    star_rating integer NOT NULL,
+    comment text,
+    review_created_at timestamp with time zone,
+    review_updated_at timestamp with time zone,
+    reply_comment text,
+    reply_updated_at timestamp with time zone,
+    is_replied boolean DEFAULT false,
+    replied_by text DEFAULT 'gemini-ai'::text,
+    raw_payload jsonb,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+
+--
 -- PostgreSQL database dump complete
 --
 

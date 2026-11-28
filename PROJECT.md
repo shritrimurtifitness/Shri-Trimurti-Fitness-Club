@@ -734,6 +734,9 @@ node scratch/test_weekly_bi_e2e.js
 
 # 5. Test Instant Payment Screenshot Acknowledgement Flow
 node scratch/test_screenshot_ack.js
+
+# 6. Test Google Review AI Auto-Reply & Sync Engine (11/11 test cases)
+node scratch/test_google_review_sync.js
 ```
 
 ### 10.5 Frontend Production Build

@@ -94,7 +94,7 @@ All architectural specifications, integration runbooks, and credentials referenc
 | Document | Description |
 | :--- | :--- |
 | **[docs/README.md](./docs/README.md)** | Master documentation directory index |
-| **[google-business-api-setup.md](./docs/google-business-api-setup.md)** | OAuth credentials, refresh token, Location ID (`8011133562872577261`), and Case ID (`0-3671000041644`) |
+| **[google-business-api-setup.md](./docs/google-business-api-setup.md)** | OAuth credentials, refresh token, Location ID (`14203373114359425510`), and Case ID (`0-3671000041644`) |
 | **[trimurti-coins-loyalty-system-plan.md](./docs/trimurti-coins-loyalty-system-plan.md)** | Complete Trimurti Coins loyalty rewards architecture and ₹300 price floor |
 | **[whatsapp-engine-coupon-integration-plan.md](./docs/whatsapp-engine-coupon-integration-plan.md)** | Bidirectional coupon & coin stacking specification for WhatsApp bot |
 | **[private-coupons-stealth-architecture-plan.md](./docs/private-coupons-stealth-architecture-plan.md)** | Stealth coupon engine, validation logic, and anti-abuse caps |
@@ -154,7 +154,9 @@ WHATSAPP_BOT_NUMBER=919595153006
 GOOGLE_BUSINESS_CLIENT_ID=your_google_client_id.apps.googleusercontent.com
 GOOGLE_BUSINESS_CLIENT_SECRET=your_google_client_secret
 GOOGLE_BUSINESS_REFRESH_TOKEN=1//your_refresh_token
-GOOGLE_BUSINESS_LOCATION_ID=8011133562872577261
+GOOGLE_BUSINESS_LOCATION_ID=14203373114359425510
+GOOGLE_SYNC_SECRET=trimurti_google_secret_2026
+GOOGLE_REVIEW_URL=https://g.page/r/CYbF2I4niX2FEBM/review
 ```
 
 ### 4. Database Initialization
