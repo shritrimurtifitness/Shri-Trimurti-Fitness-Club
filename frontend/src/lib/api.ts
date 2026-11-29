@@ -24,9 +24,17 @@ api.interceptors.request.use(
   }
 );
 
-// Response interceptor for basic error handling
+// Response interceptor for sliding session auto-renewal and error handling
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // Sliding Session Auto-Renewal: Update token if backend issued a fresh one
+    const refreshedToken = response.headers?.['x-refresh-token'];
+    if (refreshedToken) {
+      localStorage.setItem('adminToken', refreshedToken);
+      localStorage.setItem('adminLastActive', Date.now().toString());
+    }
+    return response;
+  },
   (error) => {
     if (error.response && error.response.status === 401) {
       if (
@@ -35,6 +43,7 @@ api.interceptors.response.use(
         !window.location.pathname.includes('/login')
       ) {
         localStorage.removeItem('adminToken');
+        localStorage.removeItem('adminLastActive');
         window.location.href = '/admin/login?expired=true';
       }
     }

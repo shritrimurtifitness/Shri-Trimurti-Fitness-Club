@@ -26,6 +26,35 @@ async function authMiddleware(req, res, next) {
       ...decoded,
       role: userResult.rows[0].role || decoded.role,
     };
+
+    // Sliding Expiration: Automatically issue a fresh 30-day token if less than 20 days remain
+    // (Active mobile/PWA users never get logged out as long as they visit within 30 days)
+    if (decoded.exp) {
+      const now = Math.floor(Date.now() / 1000);
+      const remainingSeconds = decoded.exp - now;
+      const twentyDaysInSeconds = 20 * 24 * 3600;
+
+      if (remainingSeconds > 0 && remainingSeconds < twentyDaysInSeconds) {
+        try {
+          const freshToken = jwt.sign(
+            {
+              id: decoded.id,
+              email: decoded.email,
+              role: userResult.rows[0].role || decoded.role,
+              allowed_tabs: decoded.allowed_tabs || [],
+              token_version: userResult.rows[0].token_version
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: '30d' }
+          );
+          res.setHeader('x-refresh-token', freshToken);
+          res.setHeader('Access-Control-Expose-Headers', 'x-refresh-token');
+        } catch (tokenErr) {
+          // Non-fatal if refreshed token generation encounters an issue
+        }
+      }
+    }
+
     next();
   } catch (err) {
     if (err.name === 'TokenExpiredError') {

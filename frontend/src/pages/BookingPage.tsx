@@ -46,9 +46,45 @@ export default function BookingPage() {
   const [groupedSlots, setGroupedSlots] = useState<{ time: string, price: number, slots: any[], availableSlots: any[], isAvailable: boolean, isTournamentBlocked?: boolean }[]>([]);
   const [selectedSlotGroup, setSelectedSlotGroup] = useState<any | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<any | null>(null);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
+  const [name, setName] = useState(() => {
+    try {
+      const saved = localStorage.getItem("trimurti_player_name");
+      const lastActive = localStorage.getItem("trimurti_player_last_active");
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+      if (saved && lastActive && Date.now() - parseInt(lastActive, 10) < thirtyDaysMs) {
+        return saved;
+      }
+      return "";
+    } catch {
+      return "";
+    }
+  });
+  const [phone, setPhone] = useState(() => {
+    try {
+      const saved = localStorage.getItem("trimurti_player_phone");
+      const lastActive = localStorage.getItem("trimurti_player_last_active");
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+      if (saved && lastActive && Date.now() - parseInt(lastActive, 10) < thirtyDaysMs) {
+        return saved;
+      }
+      return "";
+    } catch {
+      return "";
+    }
+  });
+  const [email, setEmail] = useState(() => {
+    try {
+      const saved = localStorage.getItem("trimurti_player_email");
+      const lastActive = localStorage.getItem("trimurti_player_last_active");
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+      if (saved && lastActive && Date.now() - parseInt(lastActive, 10) < thirtyDaysMs) {
+        return saved;
+      }
+      return "";
+    } catch {
+      return "";
+    }
+  });
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [isOtpVerified, setIsOtpVerified] = useState(false);
@@ -274,6 +310,12 @@ export default function BookingPage() {
     if (phoneMatched || emailMatched) {
       setIsOtpVerified(true);
       setVerifiedChannel(data.channel || 'whatsapp');
+      try {
+        localStorage.setItem("trimurti_player_name", name.trim());
+        localStorage.setItem("trimurti_player_phone", cleanPhone);
+        if (cleanEmail) localStorage.setItem("trimurti_player_email", cleanEmail);
+        localStorage.setItem("trimurti_player_last_active", Date.now().toString());
+      } catch {}
       confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
       toast.success(
         data.channel === 'whatsapp'
@@ -366,6 +408,12 @@ export default function BookingPage() {
       });
       setIsOtpVerified(true);
       setVerifiedChannel(res.data.channel || verificationChannel);
+      try {
+        localStorage.setItem("trimurti_player_name", name.trim());
+        localStorage.setItem("trimurti_player_phone", phone.replace(/\D/g, ''));
+        if (email.trim()) localStorage.setItem("trimurti_player_email", email.trim());
+        localStorage.setItem("trimurti_player_last_active", Date.now().toString());
+      } catch {}
       confetti({ particleCount: 40, spread: 60, origin: { y: 0.6 } });
       toast.success(res.data.message || "Verified successfully!");
     } catch (err: any) {
@@ -531,6 +579,12 @@ export default function BookingPage() {
       });
 
       if (res.data.success) {
+        try {
+          localStorage.setItem("trimurti_player_name", name.trim());
+          localStorage.setItem("trimurti_player_phone", phone.replace(/\D/g, ''));
+          if (email.trim()) localStorage.setItem("trimurti_player_email", email.trim());
+          localStorage.setItem("trimurti_player_last_active", Date.now().toString());
+        } catch {}
         const booked = res.data.bookings ? res.data.bookings[0] : res.data.booking;
         const isApproved = res.data.autoApproved || booked?.status === 'confirmed';
         setConfirmedBooking({ ...booked, status: isApproved ? 'confirmed' : 'pending_verification' });

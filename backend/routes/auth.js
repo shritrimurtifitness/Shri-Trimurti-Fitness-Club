@@ -30,6 +30,22 @@ router.get('/staff-profiles', async (req, res) => {
   }
 });
 
+// GET /me - Validate current session & return user profile (triggers sliding token refresh)
+router.get('/me', authMiddleware, async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, name, email, role, allowed_tabs FROM users WHERE id = $1',
+      [req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    res.json({ user: result.rows[0] });
+  } catch (err) {
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
 router.post('/login', loginLimiter, async (req, res) => {
   try {
     const { email, password, rememberMe } = req.body;

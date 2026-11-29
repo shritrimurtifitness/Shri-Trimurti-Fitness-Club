@@ -41,6 +41,7 @@ A comprehensive, production-grade sports facility management, autonomous booking
 - **1-Ring Missed-Call Booking:** Instant trigger sending interactive booking menus to callers without airtime charges.
 - **0%-Fee Direct Arena UPI:** Dynamic UPI QR code generation with instant payment verification via UTR entry or Computer Vision screenshot OCR.
 - **Instant 2-Phase Screenshot Response:** Delivers sub-500ms WhatsApp acknowledgement and read receipts upon receiving payment screenshots, eliminating drop-off anxiety while Gemini Vision OCR processes the slip in the background.
+- **PWA Persistent Login & Sliding Session:** Active mobile PWA users stay logged in permanently with rolling 30-day sliding token renewal, auto-loading player passes and tickets on revisit while enforcing re-authentication only after 30 days of inactivity.
 - **Cryptographic Digital Entry Passes:** Verifiable QR passes with team cost-split calculator and 1-tap WhatsApp squad sharing.
 
 ### 2. Loyalty Rewards & Stealth Coupons (Stacking Engine)

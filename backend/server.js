@@ -78,7 +78,7 @@ app.set('trust proxy', 1); // Trust first proxy (Render/Railway)
 app.use(helmet()); // Basic security headers
 app.use(compression()); // Gzip compression
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev')); // Logging
-app.use(cors({ origin: corsOriginChecker, credentials: true }));
+app.use(cors({ origin: corsOriginChecker, credentials: true, exposedHeaders: ['x-refresh-token'] }));
 app.use(express.json({ limit: '10kb' })); // Payload limit
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use(express.text({ type: ['text/*', 'application/text'], limit: '10kb' }));

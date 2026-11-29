@@ -36,6 +36,7 @@ export default function AdminLogin() {
         : await api.post('/auth/login-pin', { email, pin, rememberMe });
 
       localStorage.setItem("adminToken", response.data.token);
+      localStorage.setItem("adminLastActive", Date.now().toString());
       if (rememberMe) {
         localStorage.setItem("savedAdminEmail", email);
         localStorage.setItem("adminRememberMe", "true");

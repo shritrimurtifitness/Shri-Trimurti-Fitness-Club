@@ -737,6 +737,9 @@ node scratch/test_screenshot_ack.js
 
 # 6. Test Google Review AI Auto-Reply & Sync Engine (11/11 test cases)
 node scratch/test_google_review_sync.js
+
+# 7. Test Sliding Session Expiration & PWA Persistent Login (7/7 test cases)
+node scratch/test_sliding_session.js
 ```
 
 ### 10.5 Frontend Production Build

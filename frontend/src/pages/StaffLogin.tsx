@@ -56,6 +56,7 @@ export default function StaffLogin() {
         rememberMe: true,
       });
       localStorage.setItem("adminToken", res.data.token);
+      localStorage.setItem("adminLastActive", Date.now().toString());
       toast.success(`Welcome, ${res.data.user.name}!`);
       navigate("/admin");
     } catch (error: any) {

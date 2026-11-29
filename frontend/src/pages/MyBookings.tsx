@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Search, Calendar, Clock, MapPin, ArrowRight, History, ShieldCheck, Ticket } from "lucide-react";
 import { format } from "date-fns";
 import { formatTime12Hour, normalizeTo10Digits } from "@/lib/utils";
@@ -12,11 +12,81 @@ import { Link } from "react-router-dom";
 import api from "@/lib/api";
 
 export default function MyBookings() {
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(() => {
+    try {
+      const saved = localStorage.getItem("trimurti_player_phone");
+      const lastActive = localStorage.getItem("trimurti_player_last_active");
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+      if (saved && lastActive && Date.now() - parseInt(lastActive, 10) < thirtyDaysMs) {
+        return saved;
+      }
+      return "";
+    } catch {
+      return "";
+    }
+  });
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<{ active: any[], history: any[] } | null>(null);
   const [loyalty, setLoyalty] = useState<any | null>(null);
   const [searched, setSearched] = useState(false);
+
+  const fetchBookings = useCallback(async (targetPhone: string) => {
+    const cleanPhone = normalizeTo10Digits(targetPhone);
+    if (cleanPhone.length !== 10) return;
+
+    setLoading(true);
+    try {
+      const [bookingsRes, loyaltyRes] = await Promise.all([
+        api.get(`/bookings/my-bookings/${cleanPhone}`),
+        api.get(`/loyalty/status/${cleanPhone}`).catch(() => null),
+      ]);
+      setData(bookingsRes.data);
+      if (loyaltyRes?.data) {
+        setLoyalty(loyaltyRes.data);
+      } else {
+        setLoyalty(null);
+      }
+      setSearched(true);
+      // Sliding Session Renewal: Update persistent activity timestamp
+      localStorage.setItem("trimurti_player_phone", cleanPhone);
+      localStorage.setItem("trimurti_player_last_active", Date.now().toString());
+    } catch (error) {
+      toast.error("Failed to fetch bookings. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Automatic PWA session restoration on mount
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("trimurti_player_phone");
+      const lastActive = localStorage.getItem("trimurti_player_last_active");
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+      if (saved && lastActive) {
+        if (Date.now() - parseInt(lastActive, 10) < thirtyDaysMs) {
+          fetchBookings(saved);
+        } else {
+          // Expired after 30 days of inactivity
+          localStorage.removeItem("trimurti_player_phone");
+          localStorage.removeItem("trimurti_player_last_active");
+          setPhone("");
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [fetchBookings]);
+
+  const handleClearSession = () => {
+    localStorage.removeItem("trimurti_player_phone");
+    localStorage.removeItem("trimurti_player_last_active");
+    setPhone("");
+    setData(null);
+    setLoyalty(null);
+    setSearched(false);
+    toast.info("Cleared saved phone on this device");
+  };
 
   const handlePhoneChange = (val: string) => {
     const rawDigits = val.replace(/\D/g, "");
@@ -37,25 +107,7 @@ export default function MyBookings() {
       toast.error("Please enter a valid 10-digit phone number");
       return;
     }
-
-    setLoading(true);
-    try {
-      const [bookingsRes, loyaltyRes] = await Promise.all([
-        api.get(`/bookings/my-bookings/${cleanPhone}`),
-        api.get(`/loyalty/status/${cleanPhone}`).catch(() => null),
-      ]);
-      setData(bookingsRes.data);
-      if (loyaltyRes?.data) {
-        setLoyalty(loyaltyRes.data);
-      } else {
-        setLoyalty(null);
-      }
-      setSearched(true);
-    } catch (error) {
-      toast.error("Failed to fetch bookings. Please try again.");
-    } finally {
-      setLoading(false);
-    }
+    await fetchBookings(cleanPhone);
   };
 
   const BookingCard = ({ booking }: { booking: any }) => (
@@ -151,6 +203,19 @@ export default function MyBookings() {
               {loading ? "Searching..." : "Track"}
             </Button>
           </form>
+          {searched && phone && (
+            <div className="mt-3 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
+              <span>📱 Mobile session active (auto-remembers for 30 days)</span>
+              <span>•</span>
+              <button
+                type="button"
+                onClick={handleClearSession}
+                className="text-primary hover:underline font-medium"
+              >
+                Switch Phone
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Digital Trimurti Loyalty Rewards Pass */}
