@@ -39,6 +39,8 @@ router.get('/contact', async (req, res) => {
         map_embed_url: 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3821.6516423908665!2d74.120735!3d16.6943068!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bc1adfbed242d0d%3A0x78d9a54fdca8460e!2sShri%20Trimurti%20Fitness%20Club!5e0!3m2!1sen!2sin!4v1794397156504!5m2!1sen!2sin',
         gateway_percent: 2.00, gst_percent: 18.00,
         google_rating: 4.6, google_reviews_count: 150, google_maps_url: 'https://maps.app.goo.gl/XCxniFWMMtnfw2MJA',
+        google_review_url: 'https://g.page/r/CYbF2I4niX2FEBM/review',
+        google_place_id: 'ChIJka6HtZytwTsRhsXYjieJfYU',
         show_testimonials: false,
         show_location_map: true,
         upi_id: 'harshvardhanp@slc',
@@ -109,6 +111,7 @@ router.put('/contact', authMiddleware, async (req, res) => {
     facebook_url, instagram_url, twitter_url, map_embed_url,
     gateway_percent, gst_percent,
     google_rating, google_reviews_count, google_maps_url,
+    google_review_url, google_place_id,
     show_testimonials,
     show_location_map,
     upi_id, upi_qr_url
@@ -134,6 +137,8 @@ router.put('/contact', authMiddleware, async (req, res) => {
           upi_id = COALESCE($15, upi_id),
           upi_qr_url = COALESCE($16, upi_qr_url),
           show_location_map = COALESCE($17, show_location_map),
+          google_review_url = COALESCE($18, google_review_url),
+          google_place_id = COALESCE($19, google_place_id),
           updated_at = NOW()
       WHERE id = 1
       RETURNING *
@@ -145,7 +150,9 @@ router.put('/contact', authMiddleware, async (req, res) => {
       google_rating, google_reviews_count, google_maps_url,
       typeof show_testimonials === 'boolean' ? show_testimonials : null,
       upi_id, upi_qr_url,
-      typeof show_location_map === 'boolean' ? show_location_map : null
+      typeof show_location_map === 'boolean' ? show_location_map : null,
+      google_review_url,
+      google_place_id
     ]);
     
     await cache.del('site:settings'); // Invalidate settings cache

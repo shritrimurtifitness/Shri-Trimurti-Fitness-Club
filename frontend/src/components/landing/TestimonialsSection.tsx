@@ -237,15 +237,26 @@ export default function TestimonialsSection() {
             </div>
           </div>
 
-          <a
-            href={settings?.google_maps_url || "https://maps.app.goo.gl/XCxniFWMMtnfw2MJA"}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Button variant="outline" size="sm" className="border-border text-foreground font-semibold">
-              <ExternalLink className="w-3.5 h-3.5 mr-2" /> View on Google
-            </Button>
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={settings?.google_review_url || "https://g.page/r/CYbF2I4niX2FEBM/review"}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Button size="sm" className="bg-amber-500 hover:bg-amber-600 text-black font-bold shadow-md shadow-amber-500/20">
+                <Star className="w-3.5 h-3.5 mr-1.5 fill-black" /> Rate on Google
+              </Button>
+            </a>
+            <a
+              href={settings?.google_maps_url || "https://maps.app.goo.gl/XCxniFWMMtnfw2MJA"}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Button variant="outline" size="sm" className="border-border text-foreground font-semibold">
+                <ExternalLink className="w-3.5 h-3.5 mr-2" /> View on Google
+              </Button>
+            </a>
+          </div>
         </motion.div>
       </div>
 
@@ -267,6 +278,16 @@ export default function TestimonialsSection() {
                 <p className="text-muted-foreground text-sm">
                   Thank you for sharing your experience at SHRI TRIMURTI FITNESS CLUB.
                 </p>
+                <a
+                  href={settings?.google_review_url || "https://g.page/r/CYbF2I4niX2FEBM/review"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pt-2"
+                >
+                  <Button size="sm" className="bg-amber-500 hover:bg-amber-600 text-black font-bold shadow-md shadow-amber-500/20">
+                    <Star className="w-3.5 h-3.5 mr-1.5 fill-black" /> Post to Google Maps (1-Tap)
+                  </Button>
+                </a>
               </motion.div>
             ) : (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>

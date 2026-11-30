@@ -185,16 +185,21 @@ server.listen(PORT, async () => {
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS google_rating NUMERIC(2,1) DEFAULT 4.6`);
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS google_reviews_count INTEGER DEFAULT 150`);
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS google_maps_url TEXT DEFAULT 'https://maps.app.goo.gl/XCxniFWMMtnfw2MJA'`);
+    await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS google_review_url TEXT DEFAULT 'https://g.page/r/CYbF2I4niX2FEBM/review'`);
+    await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS google_place_id TEXT DEFAULT 'ChIJka6HtZytwTsRhsXYjieJfYU'`);
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS show_testimonials BOOLEAN DEFAULT false`);
     
     // Auto-update legacy review links to the new official Koparde location
     await pool.query(`
       UPDATE site_settings 
-      SET google_maps_url = 'https://maps.app.goo.gl/XCxniFWMMtnfw2MJA'
+      SET google_maps_url = 'https://maps.app.goo.gl/XCxniFWMMtnfw2MJA',
+          google_review_url = COALESCE(NULLIF(google_review_url, ''), 'https://g.page/r/CYbF2I4niX2FEBM/review'),
+          google_place_id = COALESCE(NULLIF(google_place_id, ''), 'ChIJka6HtZytwTsRhsXYjieJfYU')
       WHERE google_maps_url IS NULL 
          OR google_maps_url LIKE '%search?q=%' 
          OR google_maps_url LIKE '%CQ5GqNxPpdl4ECE%' 
          OR google_maps_url LIKE '%Akola%'
+         OR google_review_url IS NULL
     `).catch(() => {});
     
     // Shared Resource Management & Facility Status

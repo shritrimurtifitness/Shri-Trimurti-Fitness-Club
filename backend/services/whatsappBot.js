@@ -1214,14 +1214,14 @@ async function handleIncomingMessage({
     let reviewUrl = process.env.GOOGLE_REVIEW_URL;
     if (!reviewUrl) {
       try {
-        const sRes = await pool.query('SELECT google_maps_url FROM site_settings LIMIT 1');
-        if (sRes.rows.length > 0 && sRes.rows[0].google_maps_url) {
-          reviewUrl = sRes.rows[0].google_maps_url;
+        const sRes = await pool.query('SELECT google_review_url, google_maps_url FROM site_settings LIMIT 1');
+        if (sRes.rows.length > 0) {
+          reviewUrl = sRes.rows[0].google_review_url || sRes.rows[0].google_maps_url;
         }
       } catch {}
     }
     if (!reviewUrl || reviewUrl.includes('CQ5GqNxPpdl4ECE') || reviewUrl.includes('Akola') || reviewUrl.includes('search?q=')) {
-      reviewUrl = 'https://maps.app.goo.gl/XCxniFWMMtnfw2MJA';
+      reviewUrl = 'https://g.page/r/CYbF2I4niX2FEBM/review';
     }
 
     const reviewMsg =

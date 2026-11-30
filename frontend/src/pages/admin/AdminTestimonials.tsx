@@ -44,6 +44,7 @@ export default function AdminTestimonials() {
   const [googleRating, setGoogleRating] = useState("4.6");
   const [googleCount, setGoogleCount] = useState("150");
   const [googleUrl, setGoogleUrl] = useState("");
+  const [googleReviewUrl, setGoogleReviewUrl] = useState("https://g.page/r/CYbF2I4niX2FEBM/review");
   const [isUpdatingTrust, setIsUpdatingTrust] = useState(false);
 
   const fetchTestimonials = async () => {
@@ -59,6 +60,7 @@ export default function AdminTestimonials() {
       setGoogleRating(res.data.google_rating?.toString() || "4.6");
       setGoogleCount(res.data.google_reviews_count?.toString() || "150");
       setGoogleUrl(res.data.google_maps_url || "https://maps.app.goo.gl/XCxniFWMMtnfw2MJA");
+      setGoogleReviewUrl(res.data.google_review_url || "https://g.page/r/CYbF2I4niX2FEBM/review");
       if (typeof res.data.show_testimonials === "boolean") {
         setShowTestimonials(res.data.show_testimonials);
       }
@@ -133,7 +135,8 @@ export default function AdminTestimonials() {
       await api.put("/settings/contact", {
         google_rating: Number(googleRating),
         google_reviews_count: Number(googleCount),
-        google_maps_url: googleUrl
+        google_maps_url: googleUrl,
+        google_review_url: googleReviewUrl
       });
       toast.success("Google Trust data updated!");
     } catch {
@@ -240,7 +243,7 @@ export default function AdminTestimonials() {
           </div>
         </div>
         
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
           <div className="space-y-1.5">
             <Label className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-muted-foreground">Rating (e.g. 4.9)</Label>
             <Input 
@@ -269,6 +272,23 @@ export default function AdminTestimonials() {
                 placeholder="https://maps.app.goo.gl/XCxniFWMMtnfw2MJA"
               />
               <a href={googleUrl} target="_blank" rel="noreferrer" className="absolute right-3 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 transition-opacity">
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-amber-500 flex items-center gap-1">
+              <span>Direct Review URL</span>
+              <span className="text-[9px] lowercase bg-amber-500/10 px-1 py-0.5 rounded text-amber-600 font-mono">1-tap</span>
+            </Label>
+            <div className="relative">
+              <Input 
+                value={googleReviewUrl} 
+                onChange={e => setGoogleReviewUrl(e.target.value)}
+                className="bg-background pr-10 h-9 border-amber-500/30 focus-visible:ring-amber-500"
+                placeholder="https://g.page/r/CYbF2I4niX2FEBM/review"
+              />
+              <a href={googleReviewUrl} target="_blank" rel="noreferrer" className="absolute right-3 top-1/2 -translate-y-1/2 text-amber-500 hover:text-amber-600 transition-opacity">
                 <ExternalLink className="w-4 h-4" />
               </a>
             </div>
