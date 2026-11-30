@@ -147,22 +147,24 @@ router.post('/', bookingLimiter, async (req, res) => {
     }
 
     const totalAmount = slot.price || 800;
-    const remainingAmount = Math.max(0, totalAmount - paid_amount);
-    const paymentStatus = (paid_amount > 0 && remainingAmount === 0) ? 'paid' : 'pending';
-    const bookingStatus = (paid_amount > 0 || is_manual) ? 'confirmed' : 'pending'; // Manual/Admin bookings are confirmed securely
+    const paidAmountNum = Number(paid_amount) || 0;
+    const remainingAmount = Math.max(0, totalAmount - paidAmountNum);
+    const paymentStatus = (paidAmountNum > 0 && remainingAmount === 0) ? 'paid' : 'pending';
+    const bookingStatus = (paidAmountNum > 0 || is_manual) ? 'confirmed' : 'pending'; // Manual/Admin bookings are confirmed securely
+    const effectivePaymentMode = payment_method || (paidAmountNum > 0 ? 'cash' : 'pay_at_turf');
 
     // Create booking
     const booking = await pool.query(
-      `INSERT INTO bookings (user_id, slot_id, status, payment_status, paid_amount, remaining_amount, is_manual) 
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [userId, slot_id, bookingStatus, paymentStatus, paid_amount, remainingAmount, !!is_manual]
+      `INSERT INTO bookings (user_id, slot_id, status, payment_status, paid_amount, remaining_amount, is_manual, payment_mode) 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [userId, slot_id, bookingStatus, paymentStatus, paidAmountNum, remainingAmount, !!is_manual, effectivePaymentMode]
     );
 
     // Create payment record ONLY if paid_amount > 0 (Manual/Admin flow)
-    if (paid_amount > 0) {
+    if (paidAmountNum > 0) {
       await pool.query(
         `INSERT INTO payments (booking_id, amount, method) VALUES ($1, $2, $3)`,
-        [booking.rows[0].id, paid_amount, payment_method || 'cash'] 
+        [booking.rows[0].id, paidAmountNum, effectivePaymentMode] 
       );
     }
 
@@ -194,9 +196,9 @@ router.post('/', bookingLimiter, async (req, res) => {
         date: slotDateStr,
         slots: [slotTimeLabel],
         totalAmount: totalAmount,
-        paidAmount: Number(paid_amount) || 0,
+        paidAmount: paidAmountNum,
         remainingAmount: remainingAmount,
-        paymentMethod: payment_method || (paid_amount > 0 ? 'cash' : 'pay_at_desk'),
+        paymentMethod: effectivePaymentMode,
         qrToken: booking.rows[0].qr_token,
       }).catch(err => console.error('[MANUAL BOOKING WHATSAPP CONFIRM ERROR]', err.message));
 

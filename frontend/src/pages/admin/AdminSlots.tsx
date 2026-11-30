@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { type FacilityType, facilityLabels, getFacilityLabel } from "@/lib/mock-data";
-import { Lock, Unlock, Plus, CalendarIcon, User, Phone, CreditCard, Clock, IndianRupee, Banknote, Smartphone, Check } from "lucide-react";
+import { Lock, Unlock, Plus, CalendarIcon, User, Phone, CreditCard, Clock, IndianRupee, Banknote, Smartphone, Check, MapPin } from "lucide-react";
 import { formatTime12Hour } from "@/lib/utils";
 import { toast } from "sonner";
 import api from "@/lib/api";
@@ -30,7 +30,7 @@ export default function AdminSlots() {
   const [custName, setCustName] = useState("");
   const [custPhone, setCustPhone] = useState("");
   const [advancePaid, setAdvancePaid] = useState<number>(0);
-  const [bookPayMode, setBookPayMode] = useState<"cash" | "upi">("cash");
+  const [bookPayMode, setBookPayMode] = useState<"pay_at_turf" | "cash" | "upi">("pay_at_turf");
   const [submittingBooking, setSubmittingBooking] = useState(false);
 
 
@@ -77,6 +77,10 @@ export default function AdminSlots() {
           userName: s.user_name,
           phone: s.phone,
           paymentStatus: s.payment_status,
+          paymentMode: s.payment_mode,
+          remainingAmount: Number(s.remaining_amount || 0),
+          paidAmount: Number(s.paid_amount || 0),
+          bookingId: s.booking_id,
           sharedBookingFacility: s.shared_booking_facility
       }));
       setSlots(mapped);
@@ -186,8 +190,8 @@ export default function AdminSlots() {
     setBookTargetSlot(slot);
     setCustName("");
     setCustPhone("");
-    setAdvancePaid(slot.price || 0);
-    setBookPayMode("cash");
+    setAdvancePaid(0);
+    setBookPayMode("pay_at_turf");
     setBookModalOpen(true);
   };
 
@@ -565,10 +569,26 @@ export default function AdminSlots() {
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground">Payment Status</p>
-                      <p className="font-medium capitalize text-foreground">
-                        {inspectTarget.paymentStatus} 
-                        <span className="text-muted-foreground ml-2">(₹{inspectTarget.price})</span>
-                      </p>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <span className="font-semibold capitalize text-foreground text-sm">
+                          {inspectTarget.paymentStatus === 'paid' ? 'Fully Paid' : 'Pending Payment'}
+                        </span>
+                        {inspectTarget.paymentMode === 'pay_at_turf' && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                            Pay at Turf
+                          </span>
+                        )}
+                        {inspectTarget.paymentMode && inspectTarget.paymentMode !== 'pay_at_turf' && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground uppercase">
+                            {inspectTarget.paymentMode}
+                          </span>
+                        )}
+                      </div>
+                      {inspectTarget.remainingAmount > 0 && (
+                        <p className="text-xs text-amber-500 font-bold mt-1">
+                          ⚠️ Amount Due at Turf: ₹{inspectTarget.remainingAmount}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -683,39 +703,65 @@ export default function AdminSlots() {
                   </div>
                 </div>
 
-                {Number(advancePaid) > 0 && (
-                  <div className="space-y-1.5 pt-1">
-                    <Label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                      Payment Mode
-                    </Label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setBookPayMode("cash")}
-                        className={`flex items-center justify-center gap-2 p-2.5 rounded-lg border-2 transition-all ${
-                          bookPayMode === "cash"
-                            ? "border-primary bg-primary/10 text-primary font-bold"
-                            : "border-border bg-transparent text-muted-foreground hover:border-border/80"
-                        }`}
-                      >
-                        <Banknote className="w-4 h-4" />
-                        <span className="text-sm">Cash</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBookPayMode("upi")}
-                        className={`flex items-center justify-center gap-2 p-2.5 rounded-lg border-2 transition-all ${
-                          bookPayMode === "upi"
-                            ? "border-primary bg-primary/10 text-primary font-bold"
-                            : "border-border bg-transparent text-muted-foreground hover:border-border/80"
-                        }`}
-                      >
-                        <Smartphone className="w-4 h-4" />
-                        <span className="text-sm">UPI</span>
-                      </button>
-                    </div>
+                <div className="space-y-1.5 pt-1">
+                  <Label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                    Payment Mode
+                  </Label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBookPayMode("pay_at_turf");
+                        setAdvancePaid(0);
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
+                        bookPayMode === "pay_at_turf"
+                          ? "border-amber-500 bg-amber-500/10 text-amber-500 font-bold"
+                          : "border-border bg-transparent text-muted-foreground hover:border-border/80"
+                      }`}
+                    >
+                      <MapPin className="w-4 h-4" />
+                      <span className="text-xs">Pay at Turf</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBookPayMode("cash");
+                        if (advancePaid === 0) setAdvancePaid(bookTargetSlot.price);
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
+                        bookPayMode === "cash"
+                          ? "border-primary bg-primary/10 text-primary font-bold"
+                          : "border-border bg-transparent text-muted-foreground hover:border-border/80"
+                      }`}
+                    >
+                      <Banknote className="w-4 h-4" />
+                      <span className="text-xs">Cash</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBookPayMode("upi");
+                        if (advancePaid === 0) setAdvancePaid(bookTargetSlot.price);
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
+                        bookPayMode === "upi"
+                          ? "border-primary bg-primary/10 text-primary font-bold"
+                          : "border-border bg-transparent text-muted-foreground hover:border-border/80"
+                      }`}
+                    >
+                      <Smartphone className="w-4 h-4" />
+                      <span className="text-xs">UPI</span>
+                    </button>
                   </div>
-                )}
+
+                  {bookPayMode === "pay_at_turf" && (
+                    <div className="flex items-center gap-2 p-2 mt-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-500 text-[11px] leading-tight">
+                      <MapPin className="w-3.5 h-3.5 shrink-0" />
+                      <span>Customer will pay remaining <strong>₹{Math.max(0, bookTargetSlot.price - advancePaid)}</strong> at the arena desk before match start.</span>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <DialogFooter className="flex gap-2 pt-3">

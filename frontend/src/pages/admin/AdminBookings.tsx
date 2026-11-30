@@ -7,7 +7,7 @@ import { format, parse, isAfter, isSameDay, startOfDay } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, XCircle, Plus, CheckCircle2, IndianRupee, Smartphone, Wallet, Banknote, ArrowUp, ArrowDown, Filter, User, Calendar, Check, Copy, AlertCircle, Clock, MessageSquare, Zap } from "lucide-react";
+import { Search, XCircle, Plus, CheckCircle2, IndianRupee, Smartphone, Wallet, Banknote, ArrowUp, ArrowDown, Filter, User, Calendar, Check, Copy, AlertCircle, Clock, MessageSquare, Zap, MapPin } from "lucide-react";
 import { formatTime12Hour } from "@/lib/utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -46,7 +46,7 @@ export default function AdminBookings() {
   const [bSlots, setBSlots] = useState<any[]>([]);
   const [selectedSlot, setSelectedSlot] = useState("");
   const [bPaidAmount, setBPaidAmount] = useState<number>(0);
-  const [bPayMode, setBPayMode] = useState<"upi" | "cash">("cash");
+  const [bPayMode, setBPayMode] = useState<"pay_at_turf" | "cash" | "upi">("pay_at_turf");
 
   // Mark as Paid Dialog
   const [payOpen, setPayOpen] = useState(false);
@@ -506,7 +506,13 @@ export default function AdminBookings() {
                         {b.paymentStatus === 'paid' ? 'Full Payment' : 'Partial / Pending'}
                       </Badge>
                       {b.paymentMode && (
-                        <Badge variant="outline" className="text-[9px] uppercase font-bold text-muted-foreground">{b.paymentMode}</Badge>
+                        <Badge variant="outline" className={`text-[9px] uppercase font-bold ${
+                          b.paymentMode === 'pay_at_turf'
+                            ? 'text-amber-500 bg-amber-500/10 border-amber-500/20'
+                            : 'text-muted-foreground'
+                        }`}>
+                          {b.paymentMode === 'pay_at_turf' ? 'Pay at Turf' : b.paymentMode}
+                        </Badge>
                       )}
                     </div>
                     <div className="flex flex-col text-[11px]">
@@ -696,8 +702,12 @@ export default function AdminBookings() {
                           {getFacilityLabel(b.facility)}
                        </Badge>
                        {b.paymentMode && (
-                          <Badge variant="outline" className="text-[9px] uppercase font-bold text-muted-foreground bg-secondary/20">
-                             {b.paymentMode}
+                          <Badge variant="outline" className={`text-[9px] uppercase font-bold ${
+                            b.paymentMode === 'pay_at_turf'
+                              ? 'text-amber-500 bg-amber-500/10 border-amber-500/20'
+                              : 'text-muted-foreground bg-secondary/20'
+                          }`}>
+                             {b.paymentMode === 'pay_at_turf' ? 'Pay at Turf' : b.paymentMode}
                           </Badge>
                        )}
                     </div>
@@ -824,29 +834,57 @@ export default function AdminBookings() {
                 <p className="text-[10px] text-muted-foreground mt-1 italic">Balance will be calculated automatically.</p>
               </div>
 
-              {Number(bPaidAmount) > 0 && (
                 <div>
                   <label className="text-sm text-muted-foreground block mb-2">Payment Method</label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button type="button" onClick={() => setBPayMode("cash")}
-                      className={`flex items-center justify-center gap-2 p-2.5 rounded-lg border-2 transition-all ${bPayMode === "cash"
-                          ? "border-primary bg-primary/10 text-primary"
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBPayMode("pay_at_turf");
+                        setBPaidAmount(0);
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
+                        bPayMode === "pay_at_turf"
+                          ? "border-amber-500 bg-amber-500/10 text-amber-500 font-bold"
                           : "border-border bg-transparent text-muted-foreground hover:border-border/80"
-                        }`}>
-                      <Banknote className="w-4 h-4" />
-                      <span className="font-semibold text-sm">Cash</span>
+                      }`}
+                    >
+                      <MapPin className="w-4 h-4" />
+                      <span className="text-xs">Pay at Turf</span>
                     </button>
-                    <button type="button" onClick={() => setBPayMode("upi")}
-                      className={`flex items-center justify-center gap-2 p-2.5 rounded-lg border-2 transition-all ${bPayMode === "upi"
-                          ? "border-primary bg-primary/10 text-primary"
+                    <button
+                      type="button"
+                      onClick={() => setBPayMode("cash")}
+                      className={`flex flex-col items-center justify-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
+                        bPayMode === "cash"
+                          ? "border-primary bg-primary/10 text-primary font-bold"
                           : "border-border bg-transparent text-muted-foreground hover:border-border/80"
-                        }`}>
+                      }`}
+                    >
+                      <Banknote className="w-4 h-4" />
+                      <span className="text-xs">Cash</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBPayMode("upi")}
+                      className={`flex flex-col items-center justify-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
+                        bPayMode === "upi"
+                          ? "border-primary bg-primary/10 text-primary font-bold"
+                          : "border-border bg-transparent text-muted-foreground hover:border-border/80"
+                      }`}
+                    >
                       <Smartphone className="w-4 h-4" />
-                      <span className="font-semibold text-sm">UPI</span>
+                      <span className="text-xs">UPI</span>
                     </button>
                   </div>
+
+                  {bPayMode === "pay_at_turf" && (
+                    <div className="flex items-center gap-2 p-2 mt-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-500 text-[11px] leading-tight">
+                      <MapPin className="w-3.5 h-3.5 shrink-0" />
+                      <span>Customer will pay full fee at the turf desk via Cash or UPI upon arrival.</span>
+                    </div>
+                  )}
                 </div>
-              )}
 
               <div className="flex gap-3 pt-2">
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>

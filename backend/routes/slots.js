@@ -52,7 +52,7 @@ router.get('/', async (req, res) => {
           ELSE s.is_available 
         END as is_available,
         t.facility_type, t.name as facility_name, t.min_booking_amount, t.is_active as facility_is_active,
-        u.name as user_name, u.phone, b.payment_status,
+        u.name as user_name, u.phone, b.payment_status, b.payment_mode, b.remaining_amount, b.paid_amount, b.id as booking_id,
         CASE 
           WHEN b.id IS NOT NULL THEN true 
           WHEN t.physical_resource_id IS NOT NULL AND EXISTS (

@@ -464,24 +464,52 @@ async function sendBookingConfirmationTicket({
 
 👉 *Scan your booking pass at turf gate for check-in.*`;
 
+  const isPayAtTurf = paymentMethod === 'pay_at_turf' || (remainingAmount !== undefined && Number(remainingAmount) > 0 && paymentMethod !== 'upi_qr' && paymentMethod !== 'upi');
+
   // 1. Dispatch approved Meta Utility Template FIRST (Guaranteed 24/7 delivery outside 24h customer window)
-  const confirmationTemplate = process.env.WHATSAPP_BOOKING_TEMPLATE || 'turf_booking_confirmed';
-  console.log(`[WHATSAPP CONFIRMATION] Sending guaranteed template ${confirmationTemplate} to ${phone}`);
   let templateResult = null;
-  try {
-    templateResult = await sendWhatsAppMessage({
-      phone,
-      template_name: confirmationTemplate,
-      params: [
-        customerName || 'Player',
-        turfName || 'Sports Turf',
-        date,
-        formattedSlots,
-        cleanBookingCode,
-      ],
-    });
-  } catch (tplErr) {
-    console.error('[WHATSAPP CONFIRMATION TEMPLATE ERROR]', tplErr.message);
+
+  // If Pay at Turf / Balance Due, attempt specialized turf_booking_pay_at_turf template first
+  if (isPayAtTurf) {
+    try {
+      console.log(`[WHATSAPP CONFIRMATION] Attempting specialized pay_at_turf template for ${phone}`);
+      templateResult = await sendWhatsAppMessage({
+        phone,
+        template_name: 'turf_booking_pay_at_turf',
+        params: [
+          customerName || 'Player',
+          turfName || 'Sports Turf',
+          cleanBookingCode,
+          date,
+          formattedSlots,
+          String(totalAmount || 0),
+          String(remainingAmount || totalAmount || 0),
+        ],
+      });
+    } catch (payTplErr) {
+      console.warn('[WHATSAPP PAY AT TURF TEMPLATE FALLBACK]', payTplErr.message);
+    }
+  }
+
+  // If pay_at_turf template failed or was not used, fall back to approved turf_booking_confirmed template
+  if (!templateResult || !templateResult.success) {
+    const confirmationTemplate = process.env.WHATSAPP_BOOKING_TEMPLATE || 'turf_booking_confirmed';
+    console.log(`[WHATSAPP CONFIRMATION] Sending guaranteed template ${confirmationTemplate} to ${phone}`);
+    try {
+      templateResult = await sendWhatsAppMessage({
+        phone,
+        template_name: confirmationTemplate,
+        params: [
+          customerName || 'Player',
+          turfName || 'Sports Turf',
+          date,
+          formattedSlots,
+          cleanBookingCode,
+        ],
+      });
+    } catch (tplErr) {
+      console.error('[WHATSAPP CONFIRMATION TEMPLATE ERROR]', tplErr.message);
+    }
   }
 
   // 2. Also attempt to send rich QR entry pass image (works if customer has 24h window open)
@@ -499,6 +527,51 @@ async function sendBookingConfirmationTicket({
   if (templateResult && templateResult.success) {
     return templateResult;
   }
+
+  // Format Payment Summary Line for fallbacks
+  let paymentText = '';
+  if (remainingAmount !== undefined && Number(remainingAmount) > 0) {
+    paymentText = 
+`💰 *Total Fee:* ₹${totalAmount}
+💵 *Amount Paid:* ₹${paidAmount || 0}
+⚠️ *Balance to Pay at Turf:* ₹${remainingAmount} (Due on arrival at arena desk)`;
+  } else {
+    paymentText = `💰 *Total Paid:* ₹${totalAmount} (Fully Paid ✅)`;
+  }
+
+  let paymentModeText = '';
+  if (utrNumber) {
+    paymentModeText = `💳 *UPI Ref ID:* ${utrNumber}\n`;
+  } else if (paymentMethod) {
+    const methodLabel = paymentMethod === 'cash' ? 'Cash at Counter'
+      : paymentMethod === 'upi_qr' ? 'UPI QR'
+      : paymentMethod === 'pay_at_turf' ? 'Pay at the Turf (Counter)'
+      : paymentMethod === 'pay_at_desk' ? 'Pay at Desk'
+      : paymentMethod.toUpperCase();
+    paymentModeText = `💳 *Payment Mode:* ${methodLabel}\n`;
+  }
+
+  const settings = await settingsService.getLiveSettings();
+  const playerInstructions = isPayAtTurf
+    ? `⚠️ *Player Instructions:*\n1. Arrive 10–15 minutes before your scheduled slot.\n2. Settle the balance of ₹${remainingAmount || totalAmount} at the arena desk via Cash or UPI.\n3. Proper sports footwear is required on the turf.\n4. Scan your booking pass at turf gate for check-in.`
+    : `⚠️ *Player Instructions:*\n1. Arrive 10–15 minutes before your scheduled slot.\n2. Proper sports footwear is required on the turf.\n3. Scan your booking pass at turf gate for check-in.`;
+
+  const message = 
+`🎉 *BOOKING CONFIRMED — SHRI TRIMURTI FITNESS CLUB*
+
+Hi *${customerName || 'Player'}*! Your booking is confirmed. We look forward to seeing you on the pitch! ${sportEmoji}
+
+📋 *Booking ID:* #${cleanBookingCode}
+🏟️ *Facility:* ${turfName || 'Sports Turf'}
+📅 *Date:* ${date}
+⏰ *Slot(s):* ${formattedSlots}
+${paymentText}
+${paymentModeText}📍 *Location:* ${settings.address}
+🗺️ *Map:* ${settings.google_maps_url}
+
+${playerInstructions}
+
+Play Hard. Compete Better! 🔥`;
 
   // 4. Fallback: If template failed, try interactive buttons
   try {
