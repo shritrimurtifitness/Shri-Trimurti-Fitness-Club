@@ -120,44 +120,44 @@ async function notifyAdminNewBooking({ bookingId, io }) {
 ❌ *Reject:* ${shortRejectUrl}`;
 
     for (const adminPhone of adminPhones) {
-      // 1. Attempt interactive buttons first (works within 24h customer window)
-      let sendResult = await whatsappService.sendInteractiveButtons({
-        to: adminPhone,
-        headerText: 'Shri Trimurti Fitness Club',
-        bodyText: adminAlertText,
-        buttons: [
-          { id: `BTN_ADMIN_APPROVE_${b.id}`, title: '✅ Approve Payment' },
-          { id: `BTN_ADMIN_REJECT_${b.id}`, title: '❌ Reject Payment' },
+      // 1. Send approved Meta Utility Template FIRST (Guaranteed 24/7 delivery outside 24h window)
+      let sendResult = await whatsappService.sendWhatsAppMessage({
+        phone: adminPhone,
+        template_name: 'admin_booking_alert',
+        params: [
+          bookingCode,
+          turfName,
+          dateStr,
+          timeStr,
+          b.customer_name,
+          (b.customer_phone || '').replace(/\D/g, ''),
+          String(amount),
+          utr,
         ],
+        quickReplyPayloads: [
+          `BTN_ADMIN_APPROVE_${b.id}`,
+          `BTN_ADMIN_REJECT_${b.id}`,
+        ],
+        languageCode: 'en',
       });
 
-      // 2. If outside 24h window (or interactive buttons fail), send approved Meta Template
+      // 2. If template failed, fall back to interactive buttons
       if (!sendResult.success) {
-        console.log(`[ADMIN ALERT] Interactive buttons failed for ${adminPhone}, attempting Meta template admin_booking_alert...`);
-        sendResult = await whatsappService.sendWhatsAppMessage({
-          phone: adminPhone,
-          template_name: 'admin_booking_alert',
-          params: [
-            bookingCode,
-            turfName,
-            dateStr,
-            timeStr,
-            b.customer_name,
-            (b.customer_phone || '').replace(/\D/g, ''),
-            String(amount),
-            utr,
+        console.log(`[ADMIN ALERT] Template send failed for ${adminPhone}, attempting interactive buttons...`);
+        sendResult = await whatsappService.sendInteractiveButtons({
+          to: adminPhone,
+          headerText: 'Shri Trimurti Fitness Club',
+          bodyText: adminAlertText,
+          buttons: [
+            { id: `BTN_ADMIN_APPROVE_${b.id}`, title: '✅ Approve Payment' },
+            { id: `BTN_ADMIN_REJECT_${b.id}`, title: '❌ Reject Payment' },
           ],
-          quickReplyPayloads: [
-            `BTN_ADMIN_APPROVE_${b.id}`,
-            `BTN_ADMIN_REJECT_${b.id}`,
-          ],
-          languageCode: 'en',
         });
       }
 
-      // 3. Fall back to plain text if template is still pending review or fails
+      // 3. Fall back to plain text if both failed
       if (!sendResult.success) {
-        console.log(`[ADMIN ALERT] Template fallback failed for ${adminPhone}, attempting plain text fallback...`);
+        console.log(`[ADMIN ALERT] Interactive buttons failed for ${adminPhone}, attempting plain text fallback...`);
         await whatsappService.sendTextMessage({
           to: adminPhone,
           text: adminAlertText,
@@ -493,42 +493,42 @@ async function notifyAdminTournamentRegistration({ registrationId, tournamentNam
 Please verify payment in club bank account.`;
 
     for (const adminPhone of adminPhones) {
-      // 1. Try interactive buttons first (inside 24h window)
-      let sendResult = await whatsappService.sendInteractiveButtons({
-        to: adminPhone,
-        headerText: 'Shri Trimurti Fitness Club',
-        bodyText: adminAlertText,
-        buttons: [
-          { id: `BTN_TRN_APPROVE_${registrationId}`, title: '✅ Approve Team' },
-          { id: `BTN_TRN_REJECT_${registrationId}`, title: '❌ Reject Team' },
+      // 1. Send approved Meta Template admin_tournament_alert FIRST (Guaranteed 24/7 delivery outside 24h window)
+      let sendResult = await whatsappService.sendWhatsAppMessage({
+        phone: adminPhone,
+        template_name: 'admin_tournament_alert',
+        params: [
+          tournamentName,
+          teamName,
+          captainName,
+          cleanPhone,
+          feeStr,
+          cleanUtr,
         ],
+        quickReplyPayloads: [
+          `BTN_TRN_APPROVE_${registrationId}`,
+          `BTN_TRN_REJECT_${registrationId}`,
+        ],
+        languageCode: 'en',
       });
 
-      // 2. Fall back to approved Meta Template admin_tournament_alert (outside 24h window)
+      // 2. Fall back to interactive buttons if template fails
       if (!sendResult.success) {
-        console.log(`[TOURNAMENT ADMIN ALERT] Interactive buttons failed for ${adminPhone}, attempting Meta template admin_tournament_alert...`);
-        sendResult = await whatsappService.sendWhatsAppMessage({
-          phone: adminPhone,
-          template_name: 'admin_tournament_alert',
-          params: [
-            tournamentName,
-            teamName,
-            captainName,
-            cleanPhone,
-            feeStr,
-            cleanUtr,
+        console.log(`[TOURNAMENT ADMIN ALERT] Template failed for ${adminPhone}, attempting interactive buttons...`);
+        sendResult = await whatsappService.sendInteractiveButtons({
+          to: adminPhone,
+          headerText: 'Shri Trimurti Fitness Club',
+          bodyText: adminAlertText,
+          buttons: [
+            { id: `BTN_TRN_APPROVE_${registrationId}`, title: '✅ Approve Team' },
+            { id: `BTN_TRN_REJECT_${registrationId}`, title: '❌ Reject Team' },
           ],
-          quickReplyPayloads: [
-            `BTN_TRN_APPROVE_${registrationId}`,
-            `BTN_TRN_REJECT_${registrationId}`,
-          ],
-          languageCode: 'en',
         });
       }
 
-      // 3. Plain text fallback if template is still in review or fails
+      // 3. Plain text fallback if both fail
       if (!sendResult.success) {
-        console.log(`[TOURNAMENT ADMIN ALERT] Template failed for ${adminPhone}, attempting plain text fallback...`);
+        console.log(`[TOURNAMENT ADMIN ALERT] Interactive buttons failed for ${adminPhone}, attempting plain text fallback...`);
         await whatsappService.sendTextMessage({
           to: adminPhone,
           text: adminAlertText,

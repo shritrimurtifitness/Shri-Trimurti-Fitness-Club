@@ -67,6 +67,13 @@ async function sendImageMessage({ to, imageUrl, caption = '' }) {
     return { success: true, mock: true };
   }
 
+  // Prevent sending to bot's own number (Meta Error 100 Invalid parameter)
+  const botNumber = (process.env.WHATSAPP_BOT_NUMBER || '919595153006').replace(/\D/g, '');
+  if (phone === botNumber) {
+    console.warn(`[WHATSAPP SKIPPED] Cannot send image to bot's own number (${phone}).`);
+    return { success: false, skipped: true, error: 'Cannot send message to bot own number' };
+  }
+
   const payload = {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
@@ -111,6 +118,13 @@ async function sendInteractiveButtons({ to, bodyText, buttons = [], headerText =
   if (!process.env.WHATSAPP_TOKEN || !process.env.PHONE_NUMBER_ID) {
     console.log(`[WHATSAPP MOCK BUTTONS] To: ${phone}\nHeader: ${headerText}\nBody: ${bodyText}\nButtons:`, buttons);
     return { success: true, mock: true };
+  }
+
+  // Prevent sending to bot's own number (Meta Error 100 Invalid parameter)
+  const botNumber = (process.env.WHATSAPP_BOT_NUMBER || '919595153006').replace(/\D/g, '');
+  if (phone === botNumber) {
+    console.warn(`[WHATSAPP SKIPPED] Cannot send buttons to bot's own number (${phone}).`);
+    return { success: false, skipped: true, error: 'Cannot send message to bot own number' };
   }
 
   const payload = {
@@ -218,6 +232,13 @@ async function sendWhatsAppMessage({ phone, template_name, params = [], quickRep
   if (!process.env.WHATSAPP_TOKEN || !process.env.PHONE_NUMBER_ID) {
     console.log(`[WHATSAPP MOCK TEMPLATE] To: ${formattedPhone}, Template: ${template_name}, Params:`, params);
     return { success: true, mock: true };
+  }
+
+  // Prevent sending to bot's own number (Meta Error 100 Invalid parameter)
+  const botNumber = (process.env.WHATSAPP_BOT_NUMBER || '919595153006').replace(/\D/g, '');
+  if (formattedPhone === botNumber) {
+    console.warn(`[WHATSAPP SKIPPED] Cannot send template to bot's own number (${formattedPhone}).`);
+    return { success: false, skipped: true, error: 'Cannot send template to bot own number' };
   }
 
   let logId = null;
@@ -443,7 +464,27 @@ async function sendBookingConfirmationTicket({
 
 👉 *Scan your booking pass at turf gate for check-in.*`;
 
-  // 1. Send the Entry Pass QR Code Image
+  // 1. Dispatch approved Meta Utility Template FIRST (Guaranteed 24/7 delivery outside 24h customer window)
+  const confirmationTemplate = process.env.WHATSAPP_BOOKING_TEMPLATE || 'turf_booking_confirmed';
+  console.log(`[WHATSAPP CONFIRMATION] Sending guaranteed template ${confirmationTemplate} to ${phone}`);
+  let templateResult = null;
+  try {
+    templateResult = await sendWhatsAppMessage({
+      phone,
+      template_name: confirmationTemplate,
+      params: [
+        customerName || 'Player',
+        turfName || 'Sports Turf',
+        date,
+        formattedSlots,
+        cleanBookingCode,
+      ],
+    });
+  } catch (tplErr) {
+    console.error('[WHATSAPP CONFIRMATION TEMPLATE ERROR]', tplErr.message);
+  }
+
+  // 2. Also attempt to send rich QR entry pass image (works if customer has 24h window open)
   try {
     await sendImageMessage({
       to: phone,
@@ -454,52 +495,12 @@ async function sendBookingConfirmationTicket({
     console.error('[WHATSAPP ENTRY PASS QR SEND ERROR]', imgErr.message);
   }
 
-  // 2. Format Payment Summary Line
-  let paymentText = '';
-  if (remainingAmount !== undefined && Number(remainingAmount) > 0) {
-    paymentText = 
-`💰 *Total Fee:* ₹${totalAmount}
-💵 *Amount Paid:* ₹${paidAmount || 0}
-⚠️ *Remaining Balance:* ₹${remainingAmount} (Due at arena desk)`;
-  } else {
-    paymentText = `💰 *Total Paid:* ₹${totalAmount} (Fully Paid ✅)`;
+  // 3. If template succeeded, delivery is guaranteed
+  if (templateResult && templateResult.success) {
+    return templateResult;
   }
 
-  // Format payment method / reference line
-  let paymentModeText = '';
-  if (utrNumber) {
-    paymentModeText = `💳 *UPI Ref ID:* ${utrNumber}\n`;
-  } else if (paymentMethod) {
-    const methodLabel = paymentMethod === 'cash' ? 'Cash at Counter'
-      : paymentMethod === 'upi_qr' ? 'UPI QR'
-      : paymentMethod === 'pay_at_desk' ? 'Pay at Desk'
-      : paymentMethod.toUpperCase();
-    paymentModeText = `💳 *Payment Mode:* ${methodLabel}\n`;
-  }
-
-  const settings = await settingsService.getLiveSettings();
-
-  // 3. Send Detailed Booking Confirmation Receipt with Action Buttons
-  const message = 
-`🎉 *BOOKING CONFIRMED — SHRI TRIMURTI FITNESS CLUB*
-
-Hi *${customerName || 'Player'}*! Your booking is confirmed. We look forward to seeing you on the pitch! ${sportEmoji}
-
-📋 *Booking ID:* #${cleanBookingCode}
-🏟️ *Facility:* ${turfName || 'Sports Turf'}
-📅 *Date:* ${date}
-⏰ *Slot(s):* ${formattedSlots}
-${paymentText}
-${paymentModeText}📍 *Location:* ${settings.address}
-🗺️ *Map:* ${settings.google_maps_url}
-
-⚠️ *Player Instructions:*
-1. Arrive 10–15 minutes before your scheduled slot.
-2. Proper sports footwear is required on the turf.
-3. Scan your booking pass at turf gate for check-in.
-
-Play Hard. Compete Better! 🔥`;
-
+  // 4. Fallback: If template failed, try interactive buttons
   try {
     const res = await sendInteractiveButtons({
       to: phone,
@@ -516,23 +517,56 @@ Play Hard. Compete Better! 🔥`;
     console.warn('[INTERACTIVE CONFIRMATION FALLBACK]', btnErr.message);
   }
 
-  const textRes = await sendTextMessage({ to: phone, text: message });
-  if (textRes && textRes.success) return textRes;
+  // 5. Plain text fallback
+  return sendTextMessage({ to: phone, text: message });
+}
 
-  // Fallback: If free-form message failed (outside 24h customer window), send approved Meta Utility template
-  const confirmationTemplate = process.env.WHATSAPP_BOOKING_TEMPLATE || 'turf_booking_confirmed';
-  console.log(`[WHATSAPP CONFIRMATION FALLBACK] Sending ${confirmationTemplate} template to ${phone}`);
-  return sendWhatsAppMessage({
-    phone,
-    template_name: confirmationTemplate,
-    params: [
-      customerName || 'Player',
-      turfName || 'Sports Turf',
-      date,
-      formattedSlots,
-      cleanBookingCode,
-    ],
-  });
+/**
+ * Sends booking submitted acknowledgement to customer (Pending Admin Verification).
+ * Attempts pre-approved Meta Utility template 'turf_booking_submitted' first.
+ * If template is still pending approval or fails, falls back to plain text.
+ */
+async function sendBookingSubmittedReceipt({
+  phone,
+  customerName,
+  turfName,
+  bookingId,
+  date,
+  slots,
+  totalAmount,
+  utrNumber,
+}) {
+  const formattedSlots = Array.isArray(slots) ? slots.join(', ') : slots;
+  const cleanBookingCode = bookingId ? bookingId.slice(0, 8).toUpperCase() : 'PENDING';
+  const cleanUtr = utrNumber ? String(utrNumber).trim() : 'N/A';
+  const formattedDate = date ? String(date).split('T')[0] : '';
+
+  // 1. Try approved Meta template first
+  try {
+    const templateRes = await sendWhatsAppMessage({
+      phone,
+      template_name: 'turf_booking_submitted',
+      params: [
+        customerName || 'Player',
+        turfName || 'Sports Turf',
+        cleanBookingCode,
+        formattedDate,
+        formattedSlots,
+        String(totalAmount || 0),
+        cleanUtr,
+      ],
+      languageCode: 'en',
+    });
+    if (templateRes && templateRes.success) {
+      return templateRes;
+    }
+  } catch (tplErr) {
+    console.warn('[WHATSAPP SUBMITTED RECEIPT TEMPLATE FALLBACK]', tplErr.message);
+  }
+
+  // 2. Fall back to plain text
+  const waReceipt = `📋 *BOOKING SUBMITTED!* 🏏⚽\n\n*Booking ID:* #${cleanBookingCode}\n*Turf:* ${turfName}\n*Date:* ${formattedDate}\n*Slots:* ${formattedSlots}\n*Amount Paid:* ₹${totalAmount}\n*UPI Ref ID:* ${cleanUtr}\n\n⏳ *Status:* Pending Admin Verification\nOur turf manager is verifying the payment in our bank account. Once verified, your official entry pass will be issued!`;
+  return sendTextMessage({ to: phone, text: waReceipt });
 }
 
 /**
@@ -632,6 +666,7 @@ module.exports = {
   sendInteractiveButtons,
   sendInteractiveList,
   sendWhatsAppMessage,
+  sendBookingSubmittedReceipt,
   sendBookingConfirmationTicket,
   sendAuthOtpMessage,
   sendMissedCallNotification,

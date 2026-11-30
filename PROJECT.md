@@ -31,7 +31,7 @@
    - Manage dynamic tiered pricing (weekday/weekend, daytime/night lights).
    - Real-time venue occupancy tracking via the **Live Occupancy Pulse**.
    - **Bank SMS Auto-Verification Engine:** Automatically verifies UPI payments directly from Android bank SMS alerts (SBI, Bank of Maharashtra, HDFC, Axis, etc.) and auto-approves slots in < 3 seconds.
-   - **1-Tap WhatsApp Verification:** Approve or reject bookings directly from phone notifications with secure HMAC short-links.
+   - **1-Tap WhatsApp Verification & Guaranteed Meta Templates:** Real-time 24/7 delivery of pre-approved Meta Utility templates (`admin_booking_alert`, `turf_booking_confirmed`, `turf_booking_submitted`) with 1-tap HMAC action links and quick-reply buttons that bypass the 24-hour customer window.
    - **Google Business Profile AI Review Automation:** Automated review monitoring and context-aware Gemini AI reply synthesis.
    - **Smart Churn & Retention Predictor:** Weekly automated detection of inactive regular teams, live weekend slot check, and 1-tap WhatsApp invitations.
    - **Weekly Business Intelligence Brief:** Every Monday at 8:00 AM, delivers a C-suite WhatsApp summary of 7-day revenue, sport split, dead-zone slot monetization, and player sentiment.

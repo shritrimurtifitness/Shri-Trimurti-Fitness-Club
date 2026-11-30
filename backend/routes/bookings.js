@@ -1167,9 +1167,16 @@ router.post('/submit-upi', bookingLimiter, async (req, res) => {
       }
 
       if (cleanPhone) {
-        const offerNote = totalDiscount > 0 ? `\n🏷️ *Offer Applied (${appliedCoupon.code}):* -₹${totalDiscount} (Original: ₹${grandTotal})` : '';
-        const waReceipt = `📋 *BOOKING SUBMITTED!* 🏏⚽\n\n*Booking ID:* #${createdBookings[0].id.substring(0, 8).toUpperCase()}\n*Turf:* ${turfName}\n*Date:* ${dateFormatted}\n*Slots:* ${slotTimes.join(', ')}${offerNote}\n*Amount Paid:* ₹${finalPayable}\n*UPI Ref ID:* ${cleanUtr}\n\n⏳ *Status:* Pending Admin Verification\nOur turf manager is verifying the payment in our bank account. Once verified, your official entry pass will be issued!`;
-        whatsappService.sendTextMessage({ to: cleanPhone, text: waReceipt }).catch(() => {});
+        whatsappService.sendBookingSubmittedReceipt({
+          phone: cleanPhone,
+          customerName: name,
+          turfName,
+          bookingId: createdBookings[0].id,
+          date: dateFormatted,
+          slots: slotTimes,
+          totalAmount: finalPayable,
+          utrNumber: cleanUtr,
+        }).catch(err => console.error('[WHATSAPP SUBMITTED RECEIPT ERROR]', err));
       }
 
       // Notify Admin's personal WhatsApp in real-time
