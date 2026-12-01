@@ -1,14 +1,16 @@
 import { useState, useEffect, useRef } from "react";
 import { format, addDays } from "date-fns";
 import * as htmlToImage from "html-to-image";
-import { Download, Loader2, Megaphone } from "lucide-react";
+import { Download, Loader2, Megaphone, QrCode } from "lucide-react";
 import { formatTime12Hour } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import logoImage from "@/assets/logo.png";
+import BookingQrStudio from "@/components/admin/BookingQrStudio";
 
 export default function AdminAdStudio() {
+  const [studioTab, setStudioTab] = useState<"slots" | "qr">("slots");
   const [selectedDate, setSelectedDate] = useState<Date>(addDays(new Date(), 1)); // Default to tomorrow
   const [slots, setSlots] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -24,6 +26,11 @@ export default function AdminAdStudio() {
     try {
       const formattedDate = format(selectedDate, "yyyy-MM-dd");
       const res = await api.get(`/slots?date=${formattedDate}&facility_type=cricket`);
+
+      if (!Array.isArray(res.data)) {
+        setSlots([]);
+        return;
+      }
 
       const available = res.data.filter((s: any) => s.is_available);
 
@@ -94,13 +101,40 @@ export default function AdminAdStudio() {
           <h1 className="text-3xl font-heading font-bold flex items-center gap-2">
             <Megaphone className="w-8 h-8 text-primary" /> Ad Studio
           </h1>
-          <p className="text-muted-foreground mt-1 text-sm lg:text-base">Automatically generate Instagram Story ad graphics for available Cricket Turf slots.</p>
+          <p className="text-muted-foreground mt-1 text-sm lg:text-base">
+            Generate sporty Instagram Story ads, WhatsApp Status graphics, and printable Booking QR posters.
+          </p>
         </div>
-        <Button onClick={handleDownload} disabled={isGenerating || slots.length === 0} className="bg-gradient-turf text-primary-foreground font-bold h-12 px-6 shadow-turf hover:opacity-90 transition-all rounded-full w-full sm:w-auto">
-          {isGenerating ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Download className="w-5 h-5 mr-2" />}
-          Download Story (PNG)
+        {studioTab === "slots" && (
+          <Button onClick={handleDownload} disabled={isGenerating || slots.length === 0} className="bg-gradient-turf text-primary-foreground font-bold h-12 px-6 shadow-turf hover:opacity-90 transition-all rounded-full w-full sm:w-auto">
+            {isGenerating ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Download className="w-5 h-5 mr-2" />}
+            Download Story (PNG)
+          </Button>
+        )}
+      </div>
+
+      {/* Studio Mode Tabs */}
+      <div className="flex gap-2 items-center bg-card p-1.5 rounded-2xl border border-border w-fit">
+        <Button
+          variant={studioTab === "slots" ? "default" : "ghost"}
+          onClick={() => setStudioTab("slots")}
+          className="rounded-xl gap-2 font-bold"
+        >
+          <Megaphone className="w-4 h-4" /> Slot Availability Story
+        </Button>
+        <Button
+          variant={studioTab === "qr" ? "default" : "ghost"}
+          onClick={() => setStudioTab("qr")}
+          className="rounded-xl gap-2 font-bold"
+        >
+          <QrCode className="w-4 h-4" /> Booking QR Posters
         </Button>
       </div>
+
+      {studioTab === "qr" ? (
+        <BookingQrStudio />
+      ) : (
+        <>
 
       <div className="flex flex-wrap gap-4 items-center">
         <div className="flex gap-2 items-center bg-card p-2 rounded-2xl border border-border w-fit">
@@ -227,7 +261,7 @@ export default function AdminAdStudio() {
                     Book instantly via Website
                   </p>
                   <p className={`text-[46px] font-black tracking-widest flex justify-center items-center gap-4 ${isLight ? "text-[#059669]" : "text-[#10b981]"}`}>
-                    ⚽ www.shritrimurtifitness.com
+                    ⚽ shritrimurtifitnessclub.in
                   </p>
                 </div>
 
@@ -238,6 +272,8 @@ export default function AdminAdStudio() {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }
