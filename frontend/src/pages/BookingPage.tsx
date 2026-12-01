@@ -1,8 +1,8 @@
-import { useState, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useState, useEffect, useMemo } from "react";
+import { useSearchParams, Link } from "react-router-dom";
 import { format, addDays, startOfDay, parse, isAfter } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
-import { CalendarDays, Clock, User, Phone, ArrowRight, CheckCircle2, ArrowLeft, Loader2, Trophy, ShieldCheck, Lock, Mail, QrCode, Copy, Check, AlertCircle, ExternalLink, MessageCircle, Tag, Sparkles, Gift, X, PhoneCall, Zap } from "lucide-react";
+import { CalendarDays, Clock, User, Phone, ArrowRight, CheckCircle2, ArrowLeft, Loader2, Trophy, ShieldCheck, Lock, Mail, QrCode, Copy, Check, AlertCircle, ExternalLink, MessageCircle, Tag, Sparkles, Gift, X, PhoneCall, Zap, Infinity as InfinityIcon, Home } from "lucide-react";
 import { formatTime12Hour } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -105,6 +105,8 @@ export default function BookingPage() {
   const [feeSettings, setFeeSettings] = useState({ gateway: 0.0, gst: 0.0 });
   const [isArenaClosed, setIsArenaClosed] = useState(false);
   const [closureReason, setClosureReason] = useState("");
+  const [rangeBlockInfo, setRangeBlockInfo] = useState<{ from_date: string; end_date: string | null; reason: string } | null>(null);
+  const [bookingBlocks, setBookingBlocks] = useState<Array<{ id: number; from_date: string; end_date: string | null; reason: string }>>([]);
   const [showTeamSplit, setShowTeamSplit] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<any | null>(null);
@@ -161,13 +163,62 @@ export default function BookingPage() {
     api.get('/facilities').then(res => setAllFacilities(res.data.filter((f: any) => f.is_active !== false))).catch(() => { });
   };
 
-  // Fetch all facilities and tournaments on mount
+  const loadBookingBlocks = () => {
+    api.get('/slots/booking-blocks')
+      .then(res => setBookingBlocks(Array.isArray(res.data) ? res.data : []))
+      .catch(() => { });
+  };
+
+  // Fetch all facilities, tournaments, and active booking blocks on mount
   useEffect(() => {
     api.get('/tournaments').then(res => setTournaments(res.data)).catch(() => { });
     loadFacilities();
+    loadBookingBlocks();
   }, []);
 
   useSocket('facility_updated', loadFacilities);
+  useSocket('slot_updated', loadBookingBlocks);
+
+  const getBlockForDate = (date: Date) => {
+    const dateStr = format(date, "yyyy-MM-dd");
+    return bookingBlocks.find(
+      (b) => b.from_date <= dateStr && (!b.end_date || b.end_date >= dateStr)
+    ) || null;
+  };
+
+  const formatBlockDate = (dateStr: string) => {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    return format(new Date(y, m - 1, d), "d MMM yyyy");
+  };
+
+  const getReopenDateStr = (endDateStr: string) => {
+    const [y, m, d] = endDateStr.split("-").map(Number);
+    return format(addDays(new Date(y, m - 1, d), 1), "d MMM yyyy");
+  };
+
+  const { allDatesBlocked, primaryActiveBlock, firstOpenDate } = useMemo(() => {
+    const today = startOfDay(new Date());
+    let firstOpen: Date | null = null;
+    let blockedCount = 0;
+    const totalDays = 31; // today .. today + 30
+
+    for (let i = 0; i < totalDays; i++) {
+      const candidate = addDays(today, i);
+      const blk = getBlockForDate(candidate);
+      if (blk) {
+        blockedCount++;
+      } else if (!firstOpen) {
+        firstOpen = candidate;
+      }
+    }
+
+    const todayBlock = getBlockForDate(today);
+    return {
+      allDatesBlocked: bookingBlocks.length > 0 && blockedCount === totalDays,
+      primaryActiveBlock: todayBlock || bookingBlocks[0] || null,
+      firstOpenDate: firstOpen || today,
+    };
+  }, [bookingBlocks]);
 
   const isTableSport = facilityData?.pricing_model === "hourly";
 
@@ -220,6 +271,15 @@ export default function BookingPage() {
       if (response.data && response.data.is_closed) {
         setIsArenaClosed(true);
         setClosureReason(response.data.reason || "Arena is closed for administrative reasons.");
+        setRangeBlockInfo(
+          response.data.is_range_blocked
+            ? {
+                from_date: response.data.from_date,
+                end_date: response.data.end_date,
+                reason: response.data.reason || "Bookings are temporarily paused.",
+              }
+            : null
+        );
         setGroupedSlots([]);
         setSelectedSlotGroup(null);
         setSelectedSlot(null);
@@ -228,6 +288,7 @@ export default function BookingPage() {
       }
       
       setIsArenaClosed(false);
+      setRangeBlockInfo(null);
       
       if (!Array.isArray(response.data)) {
         console.error("Expected slot array but received:", response.data);
@@ -675,6 +736,37 @@ export default function BookingPage() {
       <Navbar />
       <div className="pt-24 pb-16">
         <div className="container mx-auto px-4 lg:px-8 max-w-4xl">
+          {allDatesBlocked && primaryActiveBlock ? (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="max-w-lg mx-auto py-14 px-6 text-center border-2 border-destructive/25 rounded-3xl bg-destructive/5 shadow-xl"
+            >
+              <div className="w-16 h-16 rounded-2xl bg-destructive/15 border border-destructive/30 flex items-center justify-center mx-auto mb-5 text-destructive">
+                {primaryActiveBlock.end_date ? <Lock className="w-8 h-8" /> : <InfinityIcon className="w-8 h-8" />}
+              </div>
+              <h1 className="font-heading text-3xl font-black text-foreground mb-3">
+                Bookings Temporarily Paused
+              </h1>
+              <p className="text-muted-foreground text-sm leading-relaxed mb-5">
+                {primaryActiveBlock.reason || "Bookings are currently closed by management."}
+              </p>
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-background/80 border border-border text-xs font-bold text-foreground mb-7">
+                <CalendarDays className="w-4 h-4 text-primary" />
+                {primaryActiveBlock.end_date
+                  ? `Blocked from ${formatBlockDate(primaryActiveBlock.from_date)} to ${formatBlockDate(primaryActiveBlock.end_date)} · Reopens ${getReopenDateStr(primaryActiveBlock.end_date)}`
+                  : `Blocked indefinitely from ${formatBlockDate(primaryActiveBlock.from_date)}`}
+              </div>
+              <div>
+                <Link to="/">
+                  <Button variant="outline" className="rounded-xl font-bold gap-2">
+                    <Home className="w-4 h-4" /> Back to Home
+                  </Button>
+                </Link>
+              </div>
+            </motion.div>
+          ) : (
+            <>
           {/* Progress */}
           {step !== "success" && (
             <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-10">
@@ -728,13 +820,31 @@ export default function BookingPage() {
                   <ArrowLeft className="w-4 h-4" /> Change sport
                 </button>
                 <h1 className="font-heading text-3xl lg:text-4xl font-bold mb-2">Pick a <span className="text-gradient-turf">Date</span></h1>
-                <p className="text-muted-foreground mb-8">Booking <span className="text-primary font-medium">{facilityName}</span></p>
+                <p className="text-muted-foreground mb-6">Booking <span className="text-primary font-medium">{facilityName}</span></p>
+                {bookingBlocks.length > 0 && (
+                  <div className="max-w-md mx-auto mb-6 p-3.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-left flex items-start gap-3">
+                    <Lock className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-xs leading-relaxed">
+                      <p className="font-bold text-foreground">Some dates are blocked for booking</p>
+                      <p className="text-muted-foreground mt-0.5">
+                        {bookingBlocks[0].end_date
+                          ? `Blocked ${formatBlockDate(bookingBlocks[0].from_date)} – ${formatBlockDate(bookingBlocks[0].end_date)} (${bookingBlocks[0].reason}). Bookings open from ${getReopenDateStr(bookingBlocks[0].end_date)}.`
+                          : `Blocked indefinitely from ${formatBlockDate(bookingBlocks[0].from_date)} (${bookingBlocks[0].reason}).`}
+                      </p>
+                    </div>
+                  </div>
+                )}
                 <div className="flex justify-center">
                   <Calendar
                     mode="single"
                     selected={selectedDate}
+                    defaultMonth={firstOpenDate}
                     onSelect={handleDateSelect}
-                    disabled={(date) => date < startOfDay(new Date()) || date > addDays(new Date(), 30)}
+                    disabled={(date) =>
+                      date < startOfDay(new Date()) ||
+                      date > addDays(new Date(), 30) ||
+                      Boolean(getBlockForDate(date))
+                    }
                     className="rounded-2xl border border-border bg-card p-4 pointer-events-auto"
                   />
                 </div>
@@ -818,11 +928,21 @@ export default function BookingPage() {
                   ) : isArenaClosed ? (
                     <div className="col-span-full py-16 px-4 text-center border-2 border-destructive/20 rounded-3xl bg-destructive/5">
                       <Lock className="w-16 h-16 text-destructive mx-auto mb-4" />
-                      <h3 className="text-2xl font-black text-foreground mb-2">Arena Closed for Today</h3>
-                      <p className="text-muted-foreground text-sm max-w-md mx-auto leading-relaxed mb-6">
-                        The facility is temporarily closed for: <br/> 
+                      <h3 className="text-2xl font-black text-foreground mb-2">
+                        {rangeBlockInfo ? "Bookings Blocked for This Date" : "Arena Closed for Today"}
+                      </h3>
+                      <p className="text-muted-foreground text-sm max-w-md mx-auto leading-relaxed mb-4">
+                        {rangeBlockInfo ? "Bookings are currently paused: " : "The facility is temporarily closed for: "}
+                        <br />
                         <span className="font-bold text-foreground text-lg">"{closureReason || "Maintenance"}"</span>
                       </p>
+                      {rangeBlockInfo && (
+                        <p className="text-xs font-semibold text-muted-foreground mb-6">
+                          {rangeBlockInfo.end_date
+                            ? `Blocked ${formatBlockDate(rangeBlockInfo.from_date)} – ${formatBlockDate(rangeBlockInfo.end_date)} · Reopens ${getReopenDateStr(rangeBlockInfo.end_date)}`
+                            : `Blocked indefinitely from ${formatBlockDate(rangeBlockInfo.from_date)}`}
+                        </p>
+                      )}
                       <Button onClick={() => setStep("date")} variant="outline" className="rounded-xl font-bold">
                         Check Another Date
                       </Button>
@@ -1661,6 +1781,8 @@ export default function BookingPage() {
               </motion.div>
             )}
           </AnimatePresence>
+            </>
+          )}
         </div>
       </div>
       <FooterSection />

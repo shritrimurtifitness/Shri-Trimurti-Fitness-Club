@@ -12,6 +12,7 @@ const bankSmsMatchingService = require('../services/bankSmsMatchingService');
 const loyaltyService = require('../services/loyaltyService');
 const couponService = require('../services/couponService');
 const { normalizeTo10Digits, formatTime12h, getAdminNotificationPhones } = require('../utils/phone');
+const { getActiveBookingBlockForDate, formatBlockErrorMessage } = require('../utils/bookingWindow');
 
 router.post('/', bookingLimiter, async (req, res) => {
   try {
@@ -131,6 +132,14 @@ router.post('/', bookingLimiter, async (req, res) => {
     if (arenaClosure.rows.length > 0) {
       return res.status(400).json({ 
         error: `Arena is closed on this date for: ${arenaClosure.rows[0].reason}` 
+      });
+    }
+
+    // Ensure date is not in admin booking_blocks (blocks both public & admin manual bookings)
+    const activeBlock = await getActiveBookingBlockForDate(slotDateStr);
+    if (activeBlock) {
+      return res.status(400).json({
+        error: formatBlockErrorMessage(activeBlock)
       });
     }
 
@@ -967,6 +976,21 @@ router.post('/submit-upi', bookingLimiter, async (req, res) => {
 
       if (slotDateStr < todayIST || (slotDateStr === todayIST && slot.start_time <= nowIST)) {
         return res.status(400).json({ error: `Slot ${slot.start_time} on ${slotDateStr} has already passed` });
+      }
+
+      const activeBlock = await getActiveBookingBlockForDate(slotDateStr);
+      if (activeBlock) {
+        return res.status(400).json({ error: formatBlockErrorMessage(activeBlock) });
+      }
+
+      const arenaClosure = await pool.query(
+        'SELECT reason FROM arena_closures WHERE date = $1 AND (turf_id IS NULL OR turf_id = $2)',
+        [slot.date, slot.turf_id]
+      );
+      if (arenaClosure.rows.length > 0) {
+        return res.status(400).json({
+          error: `Arena is closed on this date for: ${arenaClosure.rows[0].reason}`
+        });
       }
 
       const conflict = await pool.query(`

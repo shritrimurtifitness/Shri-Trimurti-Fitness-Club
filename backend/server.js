@@ -236,6 +236,18 @@ server.listen(PORT, async () => {
       )
     `);
 
+    // Date-Range & Indefinite Booking Blocks Table
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS booking_blocks (
+        id SERIAL PRIMARY KEY,
+        from_date DATE NOT NULL,
+        end_date DATE NULL,
+        reason TEXT,
+        is_active BOOLEAN DEFAULT true,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
     // Re-define generate_daily_slots to support safe table count reduction
     await pool.query(`
       CREATE OR REPLACE FUNCTION generate_daily_slots(target_date DATE, target_turf_id UUID)

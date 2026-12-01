@@ -15,6 +15,7 @@ const bankSmsMatchingService = require('./bankSmsMatchingService');
 const loyaltyService = require('./loyaltyService');
 const couponService = require('./couponService');
 const settingsService = require('./settingsService');
+const { getActiveBookingBlockForDate, formatBlockErrorMessage } = require('../utils/bookingWindow');
 
 // In-memory session tracking for WhatsApp booking flow
 // Key: phone number -> { state, slotId, turfId, turfName, date, timeStr, price, userName, createdAt }
@@ -217,7 +218,20 @@ async function getAvailableSlotsForDate(facilityType = 'cricket', targetDate = n
 
     const turf = turfRes.rows[0];
 
-    // 2. Check if turf/club is closed on this date
+    // 2. Check if bookings are blocked by a date-range / indefinite block or single-date closure
+    const activeBlock = await getActiveBookingBlockForDate(dateToQuery);
+    if (activeBlock) {
+      return {
+        isClosed: true,
+        reason: formatBlockErrorMessage(activeBlock),
+        facilityName: turf.name,
+        slots: [],
+        date: dateToQuery,
+        timeBand,
+        counts: { morning: 0, afternoon: 0, night: 0, total: 0 },
+      };
+    }
+
     const closureCheck = await pool.query(
       'SELECT reason FROM arena_closures WHERE date = $1 AND (turf_id IS NULL OR turf_id = $2)',
       [dateToQuery, turf.id]
@@ -750,6 +764,15 @@ async function initiateSlotBooking({ from, slotId, userName = '' }) {
           { id: 'BTN_FOOTBALL_SLOTS', title: '⚽ Football Slots' },
           { id: 'BTN_STAFF', title: '👤 Talk to Desk' },
         ],
+      });
+    }
+
+    // Check if bookings are blocked by a date-range / indefinite block
+    const activeBlock = await getActiveBookingBlockForDate(slotDateStr);
+    if (activeBlock) {
+      return sendTextMessage({
+        to: from,
+        text: `⚠️ ${formatBlockErrorMessage(activeBlock)}`,
       });
     }
 

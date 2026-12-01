@@ -3,6 +3,7 @@ const router = express.Router();
 const pool = require('../config/db');
 const authMiddleware = require('../middleware/auth');
 const cache = require('../config/cache');
+const { normalizeDateStr } = require('../utils/bookingWindow');
 
 // GET /api/admin/closures - List upcoming closures
 router.get('/', authMiddleware, async (req, res) => {
@@ -63,6 +64,103 @@ router.delete('/:id', authMiddleware, async (req, res) => {
 
     res.json({ message: 'Arena re-opened successfully' });
   } catch (err) {
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// ============================================
+// BOOKING BLOCK RANGES (From -> End Date OR From -> Infinite)
+// ============================================
+
+// GET /api/admin/closures/blocks - List all booking block ranges
+router.get('/blocks', authMiddleware, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, from_date::text AS from_date, end_date::text AS end_date, reason, is_active, created_at
+       FROM booking_blocks
+       ORDER BY is_active DESC, from_date ASC, id DESC`
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Error fetching booking blocks:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// POST /api/admin/closures/blocks - Create a booking block range (or indefinite block)
+router.post('/blocks', authMiddleware, async (req, res) => {
+  try {
+    const { from_date, end_date, is_infinite, reason } = req.body;
+    const fromDateStr = normalizeDateStr(from_date);
+    if (!fromDateStr) {
+      return res.status(400).json({ error: 'Valid from_date (YYYY-MM-DD) is required' });
+    }
+
+    let endDateStr = null;
+    if (!is_infinite && end_date) {
+      endDateStr = normalizeDateStr(end_date);
+      if (!endDateStr) {
+        return res.status(400).json({ error: 'Invalid end_date format' });
+      }
+      if (endDateStr < fromDateStr) {
+        return res.status(400).json({ error: 'End date cannot be earlier than from date' });
+      }
+    }
+
+    const result = await pool.query(
+      `INSERT INTO booking_blocks (from_date, end_date, reason, is_active)
+       VALUES ($1::date, $2::date, $3, true)
+       RETURNING id, from_date::text AS from_date, end_date::text AS end_date, reason, is_active, created_at`,
+      [fromDateStr, endDateStr, (reason || '').trim() || 'Bookings are temporarily paused.']
+    );
+
+    await cache.delPattern('slots:*');
+    req.app.get('io').emit('slot_updated');
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error('Error creating booking block:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// PATCH /api/admin/closures/blocks/:id/toggle - Pause or resume a booking block
+router.patch('/blocks/:id/toggle', authMiddleware, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await pool.query(
+      `UPDATE booking_blocks
+       SET is_active = NOT is_active
+       WHERE id = $1
+       RETURNING id, from_date::text AS from_date, end_date::text AS end_date, reason, is_active, created_at`,
+      [id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Booking block not found' });
+    }
+
+    await cache.delPattern('slots:*');
+    req.app.get('io').emit('slot_updated');
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('Error toggling booking block:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// DELETE /api/admin/closures/blocks/:id - Delete a booking block
+router.delete('/blocks/:id', authMiddleware, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await pool.query('DELETE FROM booking_blocks WHERE id = $1 RETURNING id', [id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Booking block not found' });
+    }
+
+    await cache.delPattern('slots:*');
+    req.app.get('io').emit('slot_updated');
+    res.json({ message: 'Booking block removed successfully' });
+  } catch (err) {
+    console.error('Error deleting booking block:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });

@@ -3,11 +3,36 @@ const router = express.Router();
 const pool = require('../config/db');
 const authMiddleware = require('../middleware/auth');
 const cache = require('../config/cache');
+const { getActiveBookingBlockForDate, getAllActiveBookingBlocks } = require('../utils/bookingWindow');
+
+// Public endpoint: active booking block ranges for frontend calendar/blocked screen
+router.get('/booking-blocks', async (req, res) => {
+  try {
+    const blocks = await getAllActiveBookingBlocks();
+    res.json(blocks);
+  } catch (err) {
+    console.error('Error fetching public booking blocks:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
 
 router.get('/', async (req, res) => {
   try {
     const { date, facility_type, turf_id } = req.query;
     if (!date) return res.status(400).json({ error: 'Date is required' });
+
+    // Check admin-configured date-range / indefinite booking blocks before cache
+    const activeBlock = await getActiveBookingBlockForDate(date);
+    if (activeBlock) {
+      return res.json({
+        is_closed: true,
+        is_range_blocked: true,
+        from_date: activeBlock.from_date,
+        end_date: activeBlock.end_date,
+        reason: activeBlock.reason || 'Bookings are temporarily paused.',
+        slots: []
+      });
+    }
 
     const cacheKey = `slots:${date}:${facility_type || 'all'}:${turf_id || 'all'}`;
 

@@ -66,6 +66,9 @@ export default function AdminBookings() {
       try {
         const res = await api.get(`/slots?date=${bDate}&facility_type=${bFacility}`);
         if (!Array.isArray(res.data)) {
+          if (res.data?.is_closed) {
+            toast.error(res.data.reason || "Bookings are blocked for this date");
+          }
           setBSlots([]);
           return;
         }
