@@ -2106,17 +2106,18 @@ Please check the spelling or proceed with payment of *₹${activeSession.price}*
           );
         }
 
-        // 2. Instant visual acknowledgement (< 0.5s) so the player knows the screenshot was received
-        await whatsapp.sendTextMessage({
-          to: from,
-          text: `📸 *Payment screenshot received!* ⏳\n\n🔍 Reading your UPI reference / UTR number with AI for *${activeSession.turfName}*...\n_Please wait a few seconds..._ ⚡`,
-        }).catch((err) => console.error('[BOT OCR] Failed to send instant ack:', err.message));
-
-        const ocrResult = await receiptOcrService.processReceiptImage({
-          mediaId,
-          mimeType,
-          base64Data,
-        });
+        // 2. Send instant acknowledgement & download/compress/run OCR concurrently
+        const [, ocrResult] = await Promise.all([
+          whatsapp.sendTextMessage({
+            to: from,
+            text: `📸 *Payment screenshot received!* ⏳\n\n🔍 Reading your UPI reference / UTR number with AI for *${activeSession.turfName}*...\n_Please wait a few seconds..._ ⚡`,
+          }).catch((err) => console.error('[BOT OCR] Failed to send instant ack:', err.message)),
+          receiptOcrService.processReceiptImage({
+            mediaId,
+            mimeType,
+            base64Data,
+          }),
+        ]);
 
         if (ocrResult.success && (ocrResult.last4 || ocrResult.utr)) {
           // If 4-digit collided with older booking but 12-digit UTR is available, use 12-digit UTR

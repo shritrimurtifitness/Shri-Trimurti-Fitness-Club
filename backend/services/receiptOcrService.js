@@ -14,6 +14,65 @@
  * - Only the verified UTR/Ref digits are extracted in-memory to automate booking confirmation.
  */
 
+const sharp = require('sharp');
+
+const MAX_OCR_DIMENSION = 1200;
+const COMPRESS_THRESHOLD_BYTES = 90 * 1024; // 90 KB
+
+/**
+ * Compresses and resizes a payment screenshot in memory for fast Gemini Vision OCR
+ * while preserving sharp legibility of 12-digit UTR/UPI reference numbers.
+ * @param {Buffer} buffer - Raw image buffer
+ * @param {string} [mimeType='image/jpeg'] - Original MIME type
+ * @returns {Promise<{ buffer: Buffer, base64Data: string, mimeType: string, compressed: boolean }>}
+ */
+async function compressReceiptForOcr(buffer, mimeType = 'image/jpeg') {
+  if (!buffer || !Buffer.isBuffer(buffer) || buffer.length === 0) {
+    return { buffer, base64Data: '', mimeType, compressed: false };
+  }
+
+  if (buffer.length <= COMPRESS_THRESHOLD_BYTES) {
+    return {
+      buffer,
+      base64Data: buffer.toString('base64'),
+      mimeType: mimeType || 'image/jpeg',
+      compressed: false,
+    };
+  }
+
+  try {
+    const compressedBuffer = await sharp(buffer)
+      .rotate()
+      .resize({
+        width: MAX_OCR_DIMENSION,
+        height: MAX_OCR_DIMENSION,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: 78, mozjpeg: true })
+      .toBuffer();
+
+    const origKb = (buffer.length / 1024).toFixed(1);
+    const compKb = (compressedBuffer.length / 1024).toFixed(1);
+    console.log(`[RECEIPT OCR] Compressed screenshot ${origKb} KB -> ${compKb} KB`);
+
+    return {
+      buffer: compressedBuffer,
+      base64Data: compressedBuffer.toString('base64'),
+      mimeType: 'image/jpeg',
+      compressed: true,
+    };
+  } catch (err) {
+    console.warn('[RECEIPT OCR] Image compression failed, using original buffer:', err.message);
+    return {
+      buffer,
+      base64Data: buffer.toString('base64'),
+      mimeType: mimeType || 'image/jpeg',
+      compressed: false,
+    };
+  }
+}
+
 /**
  * Downloads WhatsApp media binary from Meta Cloud API using mediaId.
  * @param {string} mediaId - WhatsApp media identifier from incoming webhook
@@ -135,37 +194,45 @@ If this image is NOT a payment receipt, or if no UPI/transaction reference is id
   "status": "Unknown"
 }`;
 
-  const candidateModels = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+  const candidateModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash-preview'];
   let lastError = null;
 
   for (const modelName of candidateModels) {
     try {
-      const response = await fetch(
+      const buildBody = (useJsonMime) => JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              {
+                inline_data: {
+                  mime_type: mimeType || 'image/jpeg',
+                  data: imageBase64,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: 600,
+          ...(useJsonMime ? { responseMimeType: 'application/json' } : {}),
+        },
+      });
+
+      const callGemini = (useJsonMime) => fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  { text: prompt },
-                  {
-                    inline_data: {
-                      mime_type: mimeType || 'image/jpeg',
-                      data: imageBase64,
-                    },
-                  },
-                ],
-              },
-            ],
-            generationConfig: {
-              temperature: 0.1, // Minimal temperature for precise OCR extraction
-              maxOutputTokens: 1500, // Enough room for thinking + full structured JSON
-            },
-          }),
+          body: buildBody(useJsonMime),
         }
       );
+
+      let response = await callGemini(true);
+      if (response.status === 400) {
+        response = await callGemini(false);
+      }
 
       if (!response.ok) {
         const errText = await response.text();
@@ -268,6 +335,15 @@ async function processReceiptImage({ mediaId, mimeType, base64Data, buffer }) {
       resolvedBuffer = downloaded.buffer;
     }
 
+    // Compress high-res screenshot in memory before sending to Vision OCR
+    const rawBuffer = resolvedBuffer || (resolvedBase64 ? Buffer.from(resolvedBase64, 'base64') : null);
+    if (rawBuffer) {
+      const optimized = await compressReceiptForOcr(rawBuffer, resolvedMime);
+      resolvedBuffer = optimized.buffer;
+      resolvedBase64 = optimized.base64Data;
+      resolvedMime = optimized.mimeType;
+    }
+
     const result = await extractUpiRefFromReceipt({
       base64Data: resolvedBase64,
       buffer: resolvedBuffer,
@@ -297,6 +373,7 @@ async function processReceiptImage({ mediaId, mimeType, base64Data, buffer }) {
 }
 
 module.exports = {
+  compressReceiptForOcr,
   downloadMetaMedia,
   extractUpiRefFromReceipt,
   processReceiptImage,
