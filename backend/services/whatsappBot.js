@@ -2153,6 +2153,24 @@ Please check the spelling or proceed with payment of *₹${activeSession.price}*
         }
 
         // OCR could not detect UPI Ref ID from image (e.g. blurry image or not a receipt)
+        pool.query(
+          `INSERT INTO whatsapp_logs (phone, template_name, status, response) VALUES ($1, $2, $3, $4)`,
+          [
+            from,
+            'ocr_receipt_diag',
+            'failed',
+            JSON.stringify({
+              error: ocrResult.error || null,
+              isPaymentReceipt: ocrResult.isPaymentReceipt,
+              raw: ocrResult.raw || null,
+              mediaId: mediaId || null,
+              mimeType: mimeType || null,
+              hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+              hasGoogleKey: Boolean(process.env.GOOGLE_API_KEY),
+            }),
+          ]
+        ).catch(() => {});
+
         return sendInteractiveButtons({
           to: from,
           headerText: 'Payment Verification',

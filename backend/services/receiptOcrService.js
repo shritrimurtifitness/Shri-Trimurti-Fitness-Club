@@ -14,7 +14,12 @@
  * - Only the verified UTR/Ref digits are extracted in-memory to automate booking confirmation.
  */
 
-const sharp = require('sharp');
+let sharp = null;
+try {
+  sharp = require('sharp');
+} catch (sharpErr) {
+  console.warn('[RECEIPT OCR] sharp unavailable, compression disabled:', sharpErr.message);
+}
 
 const MAX_OCR_DIMENSION = 1200;
 const COMPRESS_THRESHOLD_BYTES = 90 * 1024; // 90 KB
@@ -31,7 +36,7 @@ async function compressReceiptForOcr(buffer, mimeType = 'image/jpeg') {
     return { buffer, base64Data: '', mimeType, compressed: false };
   }
 
-  if (buffer.length <= COMPRESS_THRESHOLD_BYTES) {
+  if (!sharp || buffer.length <= COMPRESS_THRESHOLD_BYTES) {
     return {
       buffer,
       base64Data: buffer.toString('base64'),
@@ -138,9 +143,9 @@ async function downloadMetaMedia(mediaId) {
  * @returns {Promise<{ success: boolean, isPaymentReceipt: boolean, utr: string|null, last4: string|null, amount: number|null, app: string, status: string, error?: string }>}
  */
 async function extractUpiRefFromReceipt({ base64Data, buffer, mimeType = 'image/jpeg' }) {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!apiKey) {
-    console.warn('[RECEIPT OCR] GEMINI_API_KEY is missing from environment');
+    console.warn('[RECEIPT OCR] GEMINI_API_KEY / GOOGLE_API_KEY is missing from environment');
     return {
       success: false,
       isPaymentReceipt: false,
