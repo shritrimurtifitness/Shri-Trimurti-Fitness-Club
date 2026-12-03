@@ -161,15 +161,16 @@ async function extractUpiRefFromReceipt({ base64Data, buffer, mimeType = 'image/
     };
   }
 
-  const prompt = `You are an expert payment verification OCR AI for Indian UPI payment apps (Google Pay, PhonePe, Paytm, BHIM, Amazon Pay, CRED, Airtel Payments Bank, and Indian mobile banking apps).
+  const prompt = `You are an expert payment verification OCR AI for Indian UPI payment apps (Google Pay, PhonePe, Paytm, Slice, BHIM, Amazon Pay, CRED, Airtel Payments Bank, and Indian mobile banking apps).
 Analyze this payment receipt or screenshot carefully.
 
 Your task:
 1. Determine if this image is a payment confirmation receipt, success screen, or payment history entry.
-2. Locate the UPI Reference ID / UTR / UPI Transaction ID / Ref No / Google Transaction ID / Order ID:
-   - In India, UPI Reference Numbers (UTR) are standard 12 numeric digits (e.g., 432187654321, 271227122715).
+2. Locate the UPI Reference ID / UTR / RRN / UPI Transaction ID / Ref No / Google Transaction ID / Order ID:
+   - In India, UPI Reference Numbers (UTR / RRN, e.g. "RRN: 632038208752" on Slice) are standard 12 numeric digits (e.g., 432187654321, 632038208752).
    - Some banking apps might show a 12-to-18 digit transaction reference.
-3. Extract the last 4 digits of that UTR / UPI Reference ID.
+   - Do NOT confuse masked bank account digits (like "xx0011") with the UTR / RRN.
+3. Extract the last 4 digits of that UTR / RRN / UPI Reference ID.
 4. Extract the payment amount (in ₹) paid.
 5. Identify the payment app or provider.
 6. Identify the payment status (e.g. Success, Paid, Completed, Pending, Failed).
@@ -269,18 +270,16 @@ If this image is NOT a payment receipt, or if no UPI/transaction reference is id
         }
       }
 
-      // Normalize UTR and last4
+      // Normalize UTR and always derive last4 from UTR when UTR has 8+ digits
       let utr = parsed.utr ? String(parsed.utr).trim() : null;
       let last4 = parsed.last4 ? String(parsed.last4).trim() : null;
+      const utrDigits = utr ? utr.replace(/\D/g, '') : '';
 
-      // Extract last 4 numeric digits if last4 is missing but utr has at least 4 digits
-      if (!last4 && utr) {
-        const digitsOnly = utr.replace(/\D/g, '');
-        if (digitsOnly.length >= 4) {
-          last4 = digitsOnly.slice(-4);
-        }
+      if (utrDigits.length >= 8) {
+        last4 = utrDigits.slice(-4);
+      } else if (!last4 && utrDigits.length >= 4) {
+        last4 = utrDigits.slice(-4);
       } else if (last4) {
-        // Ensure last4 is sanitized to numeric digits
         const digitsOnly = last4.replace(/\D/g, '');
         if (digitsOnly.length >= 4) {
           last4 = digitsOnly.slice(-4);
