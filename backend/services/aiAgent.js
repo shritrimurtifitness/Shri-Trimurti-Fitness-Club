@@ -5,6 +5,7 @@
 
 const pool = require('../config/db');
 const settingsService = require('./settingsService');
+const { getActiveFacilities, getSportDisplayName, detectSportFromText } = require('../utils/sportMeta');
 
 // In-memory conversation history per phone number (retained for 30 minutes)
 const conversationMemory = new Map();
@@ -37,11 +38,32 @@ function updateMemory(phone, userMessage, aiResponse) {
 /**
  * Builds dynamic system knowledge base for the AI Assistant based on live arena settings
  */
-function buildSystemInstruction(settings = {}) {
+function buildSystemInstruction(settings = {}, activeTurfs = []) {
   const address = settings.address || 'Near Yashwant Bank, Kuditre Factory , Koparde';
   const mapsUrl = settings.google_maps_url || 'https://maps.app.goo.gl/XCxniFWMMtnfw2MJA';
   const phone = settings.phone || '+91 9595153006';
   const hours = settings.working_hours || 'Open 7 days a week, 5:00 AM to 11:00 PM';
+
+  const facilitiesLines = activeTurfs.length > 0
+    ? activeTurfs.map((t, idx) => {
+        const displayName = getSportDisplayName(t);
+        const desc = t.description ? ` ${t.description}` : '';
+        return `  ${idx + 1}. ${displayName}:${desc}`;
+      }).join('\n')
+    : `  1. Cricket Turf: High-density synthetic grass, full-perimeter safety netting, powerful LED floodlights.\n  2. Football Turf: Shock-absorbing turf for 8v8 matches, full perimeter safety netting.`;
+
+  const pricingLines = activeTurfs.length > 0
+    ? activeTurfs.map((t) => {
+        const displayName = getSportDisplayName(t);
+        const dayRate = Math.round(Number(t.weekday_day_price || 700));
+        const nightWd = Math.round(Number(t.weekday_night_price || 900));
+        const nightWe = Math.round(Number(t.weekend_night_price || 1000));
+        if (t.pricing_model === 'hourly') {
+          return `  - ${displayName}: ₹${dayRate} / Hour (${t.table_count || 1} table(s)/court(s))`;
+        }
+        return `  - ${displayName}: Day ₹${dayRate}/hr • Night Floodlights ₹${nightWd}/hr (Mon-Fri), ₹${nightWe}/hr (Sat-Sun)`;
+      }).join('\n')
+    : `  - Cricket & Football: Day ₹700 / Hour • Night Floodlights ₹900 / Hour (Mon-Fri), ₹1,000 / Hour (Sat-Sun)`;
 
   return `
 You are "Trimurti Fitness Club Assistant", the official, friendly, front-desk digital manager for Shri Trimurti Fitness Club in Koparde (near Kolhapur, Maharashtra).
@@ -50,18 +72,14 @@ ARENA DETAILS:
 - Name: Shri Trimurti Fitness Club
 - Location: ${address}
 - Google Maps: ${mapsUrl}
-- Google Review Link: ${mapsUrl}
-- Facilities:
-  1. Cricket Turf: High-density synthetic grass, full-perimeter safety netting, powerful LED floodlights, professional batting/bowling crease. High-grade cricket bats, tennis balls, and stumps are provided completely free on-site!
-  2. Football Turf: Shock-absorbing turf for 8v8 matches, full perimeter safety netting, quality footballs and bibs provided.
+- Google Review Link: ${settings.google_review_url || mapsUrl}
+- Active Sports & Facilities:
+${facilitiesLines}
 - Operating Hours: ${hours}
 - Pricing:
-  - Cricket Day (5:00 AM - 6:00 PM): ₹700 / Hour
-  - Cricket Night Floodlights (6:00 PM - 11:00 PM): ₹900 / Hour (Mon-Fri) • ₹1,000 / Hour (Sat-Sun)
-  - Football Day (5:00 AM - 6:00 PM): ₹700 / Hour
-  - Football Night Floodlights (6:00 PM - 11:00 PM): ₹900 / Hour (Mon-Fri) • ₹1,000 / Hour (Sat-Sun)
+${pricingLines}
 - Booking:
-  1. Directly on WhatsApp: Players can tap "Cricket Slots" or "Football Slots" to view today's available slots, pick a slot, and receive our official UPI QR code. After paying via Google Pay / PhonePe / Paytm, they reply with the last 4 digits of their UPI Ref ID to lock in their slot!
+  1. Directly on WhatsApp: Players can tap "Book a Sport" or pick a sport option to view available slots, select a slot, and receive our official UPI QR code. After paying via Google Pay / PhonePe / Paytm, they reply with the last 4 digits of their UPI Ref ID to lock in their slot!
   2. Online on Website: https://shritrimurtifitnessclub.in/book
 - Amenities: Free on-site vehicle parking (cars & bikes), covered player dugout & spectator lounge, hygienic washrooms and changing area, chilled drinking water & energy drinks, free high-speed Wi-Fi.
 - Rain & Weather Policy: In case of heavy rain or bad weather, sessions are happily rescheduled to another vacant slot.
@@ -146,21 +164,20 @@ async function generateAIResponse({ phone, userMessage }) {
   }
 
   try {
-    // 1. Pre-fetch live slot context if user asks about slots or timing
+    const activeTurfs = await getActiveFacilities();
+
+    // 1. Pre-fetch live slot context if user asks about a sport, slots, or timing
     const lower = userMessage.toLowerCase();
     let liveContext = '';
-    if (lower.includes('cricket') || lower.includes('box')) {
-      const cricketInfo = await queryAvailableSlots('cricket');
-      liveContext += `\n[Live DB Context: ${cricketInfo}]\n`;
-    }
-    if (lower.includes('football') || lower.includes('soccer')) {
-      const footballInfo = await queryAvailableSlots('football');
-      liveContext += `\n[Live DB Context: ${footballInfo}]\n`;
-    }
-    if ((lower.includes('slot') || lower.includes('aaj') || lower.includes('today') || lower.includes('available')) && !liveContext) {
-      const cricketInfo = await queryAvailableSlots('cricket');
-      const footballInfo = await queryAvailableSlots('football');
-      liveContext += `\n[Live DB Context:\n${cricketInfo}\n${footballInfo}]\n`;
+    const matchedTurf = detectSportFromText(lower, activeTurfs);
+    if (matchedTurf) {
+      const sportInfo = await queryAvailableSlots(matchedTurf.facility_type);
+      liveContext += `\n[Live DB Context: ${sportInfo}]\n`;
+    } else if (lower.includes('slot') || lower.includes('aaj') || lower.includes('today') || lower.includes('available')) {
+      const infos = await Promise.all(
+        activeTurfs.slice(0, 5).map((t) => queryAvailableSlots(t.facility_type))
+      );
+      liveContext += `\n[Live DB Context:\n${infos.join('\n')}]\n`;
     }
 
     // 2. Build contents array with conversation history
@@ -175,7 +192,7 @@ async function generateAIResponse({ phone, userMessage }) {
 
     // 3. Fetch live dynamic arena settings for system instruction
     const settings = await settingsService.getLiveSettings();
-    const systemPrompt = buildSystemInstruction(settings);
+    const systemPrompt = buildSystemInstruction(settings, activeTurfs);
 
     // 4. Call Google Gemini API (with automatic fallback to available flash models)
     const candidateModels = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview'];

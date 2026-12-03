@@ -16,6 +16,12 @@ const loyaltyService = require('./loyaltyService');
 const couponService = require('./couponService');
 const settingsService = require('./settingsService');
 const { getActiveBookingBlockForDate, formatBlockErrorMessage } = require('../utils/bookingWindow');
+const {
+  getSportMeta,
+  getActiveFacilities,
+  findFacilityByRef,
+  detectSportFromText,
+} = require('../utils/sportMeta');
 
 // In-memory session tracking for WhatsApp booking flow
 // Key: phone number -> { state, slotId, turfId, turfName, date, timeStr, price, userName, createdAt }
@@ -192,39 +198,36 @@ function isSlotInTournament(slotStart, slotEnd, dStart, dEnd) {
 }
 
 /**
- * Queries Neon DB for available slots for a specific date and facility type ('cricket' | 'football')
+ * Queries Neon DB for available slots for a specific date and facility (UUID or facility_type)
  * Supports filtering by 3 Time Bands: 'morning', 'afternoon', 'night'
  * Automatically excludes tournament-blocked slots and respects arena/turf closures.
  */
-async function getAvailableSlotsForDate(facilityType = 'cricket', targetDate = null, timeBand = null) {
+async function getAvailableSlotsForDate(facilityRef = 'cricket', targetDate = null, timeBand = null) {
   try {
     const today = getTodayString();
     const dateToQuery = targetDate || today;
     const isToday = (dateToQuery === today);
     const nowIST = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour12: false });
 
-    // 1. Fetch turf info
-    const turfRes = await pool.query(
-      `SELECT id, name, facility_type, physical_resource_id, opening_hour, closing_hour, weekday_day_price, weekday_night_price, weekend_day_price, weekend_night_price 
-       FROM turfs 
-       WHERE facility_type ILIKE $1 AND is_active = true 
-       LIMIT 1`,
-      [`%${facilityType}%`]
-    );
+    // 1. Resolve active facility by UUID or facility_type
+    const turf = await findFacilityByRef(facilityRef);
 
-    if (turfRes.rows.length === 0) {
-      return { isClosed: false, slots: [], facilityName: 'Turf', date: dateToQuery, timeBand, counts: { morning: 0, afternoon: 0, night: 0, total: 0 } };
+    if (!turf) {
+      return { isClosed: false, slots: [], facilityName: 'Sports Turf', date: dateToQuery, timeBand, counts: { morning: 0, afternoon: 0, night: 0, total: 0 } };
     }
 
-    const turf = turfRes.rows[0];
+    const sportMeta = getSportMeta(turf);
 
     // 2. Check if bookings are blocked by a date-range / indefinite block or single-date closure
     const activeBlock = await getActiveBookingBlockForDate(dateToQuery);
     if (activeBlock) {
       return {
         isClosed: true,
+        turfId: turf.id,
+        facilityType: turf.facility_type,
+        sportMeta,
         reason: formatBlockErrorMessage(activeBlock),
-        facilityName: turf.name,
+        facilityName: sportMeta.displayName,
         slots: [],
         date: dateToQuery,
         timeBand,
@@ -239,8 +242,11 @@ async function getAvailableSlotsForDate(facilityType = 'cricket', targetDate = n
     if (closureCheck.rows.length > 0) {
       return {
         isClosed: true,
+        turfId: turf.id,
+        facilityType: turf.facility_type,
+        sportMeta,
         reason: closureCheck.rows[0].reason || 'Club closed for maintenance on this date',
-        facilityName: turf.name,
+        facilityName: sportMeta.displayName,
         slots: [],
         date: dateToQuery,
         timeBand,
@@ -276,9 +282,12 @@ async function getAvailableSlotsForDate(facilityType = 'cricket', targetDate = n
         return {
           isClosed: true,
           isTournament: true,
+          turfId: turf.id,
+          facilityType: turf.facility_type,
+          sportMeta,
           tournamentName: activeTournament.name,
           reason: `Turf is reserved for the whole day for "${activeTournament.name}"`,
-          facilityName: turf.name,
+          facilityName: sportMeta.displayName,
           slots: [],
           date: dateToQuery,
           timeBand,
@@ -305,7 +314,7 @@ async function getAvailableSlotsForDate(facilityType = 'cricket', targetDate = n
     }
 
     const query = `
-      SELECT s.id, s.start_time, s.end_time, s.price, s.date
+      SELECT s.id, s.start_time, s.end_time, s.price, s.date, s.table_number
       FROM slots s
       JOIN turfs t ON s.turf_id = t.id
       WHERE s.turf_id = $1
@@ -325,14 +334,16 @@ async function getAvailableSlotsForDate(facilityType = 'cricket', targetDate = n
               OR (t.physical_resource_id IS NOT NULL AND t.physical_resource_id = t_other.physical_resource_id)
             )
         )
-      ORDER BY s.start_time ASC
+      ORDER BY s.start_time ASC, s.table_number ASC NULLS LAST
     `;
 
     const slotsRes = await pool.query(query, [turf.id, dateToQuery, nowIST, isToday]);
 
+    const isMultiTable = turf.pricing_model === 'hourly' && Number(turf.table_count || 1) > 1;
     const rawSlots = slotsRes.rows.map((row) => {
       const price = parseInt(row.price, 10) || 800;
-      const timeLabel = `${formatTime12h(row.start_time)} - ${formatTime12h(row.end_time)}`;
+      const baseTime = `${formatTime12h(row.start_time)} - ${formatTime12h(row.end_time)}`;
+      const timeLabel = isMultiTable && row.table_number ? `${baseTime} (Table #${row.table_number})` : baseTime;
       return {
         id: row.id,
         start_time: row.start_time,
@@ -375,10 +386,13 @@ async function getAvailableSlotsForDate(facilityType = 'cricket', targetDate = n
     return {
       isClosed: false,
       turfId: turf.id,
+      facilityType: turf.facility_type,
+      pricingModel: turf.pricing_model || 'slot',
+      sportMeta,
       date: dateToQuery,
       isToday,
       timeBand,
-      facilityName: turf.name || (facilityType === 'football' ? 'Football Turf' : 'Cricket Turf'),
+      facilityName: sportMeta.displayName,
       activeTournament,
       dayPrice,
       nightPrice,
@@ -401,17 +415,138 @@ async function getAvailableSlotsForDate(facilityType = 'cricket', targetDate = n
 /**
  * Backward compatibility wrapper for today's slots
  */
-function getTodayAvailableSlots(facilityType = 'cricket') {
-  return getAvailableSlotsForDate(facilityType, getTodayString());
+function getTodayAvailableSlots(facilityRef = 'cricket') {
+  return getAvailableSlotsForDate(facilityRef, getTodayString());
+}
+
+/**
+ * Resolves sport metadata for a facility reference (UUID or facility_type).
+ */
+async function resolveFacilityMeta(facilityRef = 'cricket') {
+  const turf = await findFacilityByRef(facilityRef);
+  const meta = getSportMeta(turf || facilityRef);
+  return {
+    turf,
+    meta,
+    refId: turf?.id || facilityRef,
+  };
+}
+
+/**
+ * Builds up to 3 WhatsApp reply buttons dynamically for active sports.
+ * Uses direct sport buttons when <= 2 sports fit; otherwise uses a single 'Book a Sport' button
+ * that opens the interactive multi-sport list menu (supporting up to 10 sports).
+ */
+function buildSportActionButtons(facilities = [], options = {}) {
+  const {
+    includePricing = false,
+    includeLocation = false,
+    includeStaff = false,
+    excludeTurfId = null,
+    bookButtonTitle = '🏟️ Book a Sport',
+  } = options;
+
+  const candidateSports = excludeTurfId
+    ? facilities.filter((f) => f.id !== excludeTurfId)
+    : facilities;
+
+  const secondary = [];
+  if (includePricing) secondary.push({ id: 'BTN_PRICING', title: '💰 Pricing & Rates' });
+  if (includeLocation) secondary.push({ id: 'BTN_LOCATION', title: '📍 Directions' });
+  if (includeStaff) secondary.push({ id: 'BTN_STAFF', title: '👤 Talk to Desk' });
+
+  const maxDirectSports = 3 - secondary.length;
+  const buttons = [];
+
+  if (candidateSports.length > 0 && candidateSports.length <= maxDirectSports) {
+    for (const f of candidateSports) {
+      const m = getSportMeta(f);
+      const label = `${m.emoji} ${m.name}`;
+      buttons.push({
+        id: `SPORT_${f.id}`,
+        title: label.length <= 20 ? label : m.name.slice(0, 20),
+      });
+    }
+  } else if (candidateSports.length > 0) {
+    buttons.push({
+      id: 'BTN_CHOOSE_SPORT',
+      title: bookButtonTitle.slice(0, 20),
+    });
+  }
+
+  for (const btn of secondary) {
+    if (buttons.length < 3) buttons.push(btn);
+  }
+
+  return buttons.slice(0, 3);
+}
+
+/**
+ * Returns a single button to switch to another sport (direct sport if 1 other, list menu if 2+).
+ */
+function buildOtherSportButton(facilities = [], excludeTurfId = null) {
+  const others = excludeTurfId ? facilities.filter((f) => f.id !== excludeTurfId) : facilities;
+  if (others.length === 0) return null;
+  if (others.length === 1) {
+    const m = getSportMeta(others[0]);
+    const label = `${m.emoji} Check ${m.name}`;
+    return {
+      id: `SPORT_${others[0].id}`,
+      title: label.length <= 20 ? label : `${m.emoji} ${m.name}`.slice(0, 20),
+    };
+  }
+  return { id: 'BTN_CHOOSE_SPORT', title: '🏟️ Other Sports' };
+}
+
+/**
+ * Sends an interactive list menu of all currently active sports/facilities.
+ */
+async function sendSportSelectionMenu({
+  to,
+  facilities = null,
+  headerText = '🏟️ Choose a Sport',
+  bodyText = null,
+}) {
+  const activeSports = facilities || await getActiveFacilities();
+  if (!activeSports.length) {
+    return sendInteractiveButtons({
+      to,
+      headerText: 'Sports Unavailable',
+      bodyText: 'All sports facilities are currently paused. Please reach out to our club desk for assistance.',
+      buttons: [{ id: 'BTN_STAFF', title: '👤 Talk to Desk' }],
+    });
+  }
+
+  const rows = activeSports.slice(0, 10).map((f) => {
+    const m = getSportMeta(f);
+    const dayRate = Math.round(Number(f.weekday_day_price || 700));
+    const description = f.pricing_model === 'hourly'
+      ? `₹${dayRate}/hr • ${f.table_count || 1} Table(s) • Tap to book`
+      : `From ₹${dayRate}/hr • Tap to view live slots`;
+    return {
+      id: `SPORT_${f.id}`,
+      title: `${m.emoji} ${m.name}`.substring(0, 24),
+      description: description.substring(0, 72),
+    };
+  });
+
+  return sendInteractiveList({
+    to,
+    headerText,
+    bodyText: bodyText || 'Select a sport below to view live available slots and book instantly:',
+    buttonTitle: '🏟️ Choose Sport',
+    sections: [{ title: 'Active Sports Facilities', rows }],
+    footerText: 'Shri Trimurti Fitness Club',
+  });
 }
 
 /**
  * Sends a 3-button date selection prompt (Today, Tomorrow, Next 7 Days)
  */
 async function sendDatePickerPrompt({ to, facilityType = 'cricket' }) {
-  const isCricket = facilityType.toLowerCase().includes('cricket');
-  const sportEmoji = isCricket ? '🏏' : '⚽';
-  const sportName = isCricket ? 'Cricket Turf' : 'Football Turf';
+  const { meta, refId } = await resolveFacilityMeta(facilityType);
+  const sportEmoji = meta.emoji;
+  const sportName = meta.displayName;
 
   const todayStr = getISTDate(0);
   const tomorrowStr = getISTDate(1);
@@ -423,12 +558,12 @@ async function sendDatePickerPrompt({ to, facilityType = 'cricket' }) {
 
   return sendInteractiveButtons({
     to,
-    headerText: `${sportEmoji} ${sportName}`,
+    headerText: `${sportEmoji} ${sportName}`.substring(0, 60),
     bodyText: `Which date would you like to book for *${sportName}*?\n\nChoose *Today*, *Tomorrow*, or browse upcoming dates:`,
     buttons: [
-      { id: `DATE_${todayStr}_${facilityType}`, title: todayBtn },
-      { id: `DATE_${tomorrowStr}_${facilityType}`, title: tomorrowBtn },
-      { id: `DATE_PICKER_${facilityType}`, title: '🗓️ Next 7 Days' },
+      { id: `DATE_${todayStr}_${refId}`, title: todayBtn },
+      { id: `DATE_${tomorrowStr}_${refId}`, title: tomorrowBtn },
+      { id: `DATE_PICKER_${refId}`, title: '🗓️ Next 7 Days' },
     ],
   });
 }
@@ -437,9 +572,9 @@ async function sendDatePickerPrompt({ to, facilityType = 'cricket' }) {
  * Sends a WhatsApp List Menu showing the upcoming 7 calendar days
  */
 async function sendDateListMenu({ to, facilityType = 'cricket' }) {
-  const isCricket = facilityType.toLowerCase().includes('cricket');
-  const sportEmoji = isCricket ? '🏏' : '⚽';
-  const sportName = isCricket ? 'Cricket Turf' : 'Football Turf';
+  const { meta, refId } = await resolveFacilityMeta(facilityType);
+  const sportEmoji = meta.emoji;
+  const sportName = meta.displayName;
 
   const rows = [];
   for (let i = 0; i < 7; i++) {
@@ -447,9 +582,9 @@ async function sendDateListMenu({ to, facilityType = 'cricket' }) {
     const dLabel = formatDisplayDate(dStr);
     const prefix = i === 0 ? 'Today • ' : i === 1 ? 'Tomorrow • ' : '';
     rows.push({
-      id: `DATE_${dStr}_${facilityType}`,
+      id: `DATE_${dStr}_${refId}`,
       title: `${prefix}${dLabel}`.substring(0, 24),
-      description: `View available ${sportName} slots`,
+      description: `View available ${sportName} slots`.substring(0, 72),
     });
   }
 
@@ -462,7 +597,7 @@ async function sendDateListMenu({ to, facilityType = 'cricket' }) {
 
   return sendInteractiveList({
     to,
-    headerText: `${sportEmoji} ${sportName} Dates`,
+    headerText: `${sportEmoji} ${sportName} Dates`.substring(0, 60),
     bodyText: `Select any of the upcoming 7 days to view live available slots for *${sportName}*:`,
     buttonTitle: '📅 Choose Date',
     sections,
@@ -471,16 +606,46 @@ async function sendDateListMenu({ to, facilityType = 'cricket' }) {
 }
 
 /**
+ * Unified helper to route a sport selection (button, list row, or text intent)
+ * into direct slots (if date/session provided) or the date picker prompt.
+ */
+async function sendSlotsForFacility({ to, facilityRef, naturalDate = null, timeBand = null }) {
+  if (naturalDate && timeBand) {
+    const result = await getAvailableSlotsForDate(facilityRef, naturalDate, timeBand);
+    return sendSlotsListMenu({ to, facilityType: result.turfId || facilityRef, date: naturalDate, timeBand, result });
+  }
+
+  if (naturalDate) {
+    const result = await getAvailableSlotsForDate(facilityRef, naturalDate, null);
+    if (result.isClosed) {
+      return sendSlotsListMenu({ to, facilityType: result.turfId || facilityRef, date: naturalDate, timeBand: null, result });
+    }
+    if (result.slots.length > 10) {
+      return sendTimeBandPrompt({ to, facilityType: result.turfId || facilityRef, date: naturalDate, counts: result.counts, result });
+    }
+    return sendSlotsListMenu({ to, facilityType: result.turfId || facilityRef, date: naturalDate, timeBand: null, result });
+  }
+
+  if (timeBand) {
+    const today = getTodayString();
+    const result = await getAvailableSlotsForDate(facilityRef, today, timeBand);
+    return sendSlotsListMenu({ to, facilityType: result.turfId || facilityRef, date: today, timeBand, result });
+  }
+
+  return sendDatePickerPrompt({ to, facilityType: facilityRef });
+}
+
+/**
  * Fetches dynamic turf pricing, amenities, and operating hours from Neon DB
  */
 async function getDynamicFacilityDetails() {
   try {
     const res = await pool.query(`
-      SELECT name, facility_type, opening_hour, closing_hour, 
+      SELECT id, name, facility_type, pricing_model, table_count, opening_hour, closing_hour, 
              weekday_day_price, weekday_night_price, weekend_day_price, weekend_night_price 
       FROM turfs 
       WHERE is_active = true 
-      ORDER BY name ASC
+      ORDER BY created_at ASC, name ASC
     `);
 
     let settingsHours = null;
@@ -536,9 +701,12 @@ async function getDynamicFacilityDetails() {
  * 3. ⛅ Afternoon (12:00 PM to 6:00 PM)
  */
 async function sendTimeBandPrompt({ to, facilityType = 'cricket', date, counts = null, result = null }) {
-  const isCricket = facilityType.toLowerCase().includes('cricket');
-  const sportEmoji = isCricket ? '🏏' : '⚽';
-  const sportName = isCricket ? 'Cricket Turf' : 'Football Turf';
+  const resolved = result?.sportMeta
+    ? { meta: result.sportMeta, refId: result.turfId || facilityType }
+    : await resolveFacilityMeta(facilityType);
+  const { meta, refId } = resolved;
+  const sportEmoji = meta.emoji;
+  const sportName = meta.displayName;
   const todayIST = getTodayString();
   const tomorrowIST = getISTDate(1);
   const dateFormatted = formatDisplayDate(date);
@@ -557,19 +725,19 @@ async function sendTimeBandPrompt({ to, facilityType = 'cricket', date, counts =
   const buttons = [];
   // Night first as prime-time
   if (nCount > 0) {
-    buttons.push({ id: `BAND_${date}_${facilityType}_night`, title: '🌙 Night (6-11)' });
+    buttons.push({ id: `BAND_${date}_${refId}_night`, title: '🌙 Night (6-11)' });
   }
   if (mCount > 0) {
-    buttons.push({ id: `BAND_${date}_${facilityType}_morning`, title: `☀️ Morning (${openStr.replace(':00', '')}-12)` });
+    buttons.push({ id: `BAND_${date}_${refId}_morning`, title: `☀️ Morning (${openStr.replace(':00', '')}-12)` });
   }
   if (aCount > 0) {
-    buttons.push({ id: `BAND_${date}_${facilityType}_afternoon`, title: '⛅ Afternoon (12-6)' });
+    buttons.push({ id: `BAND_${date}_${refId}_afternoon`, title: '⛅ Afternoon (12-6)' });
   }
 
   if (buttons.length === 0) {
-    buttons.push({ id: `DATE_PICKER_${facilityType}`, title: '🗓️ Pick Another Date' });
+    buttons.push({ id: `DATE_PICKER_${refId}`, title: '🗓️ Pick Another Date' });
   } else if (buttons.length < 3) {
-    buttons.push({ id: `DATE_PICKER_${facilityType}`, title: '🗓️ Other Date' });
+    buttons.push({ id: `DATE_PICKER_${refId}`, title: '🗓️ Other Date' });
   }
 
   let tournamentAlert = '';
@@ -590,7 +758,7 @@ ${tournamentAlert}
 
   return sendInteractiveButtons({
     to,
-    headerText: `${sportEmoji} ${sportName} Sessions`,
+    headerText: `${sportEmoji} ${sportName} Sessions`.substring(0, 60),
     bodyText,
     buttons: buttons.slice(0, 3),
   });
@@ -600,9 +768,12 @@ ${tournamentAlert}
  * Sends an interactive list menu displaying available slots for the selected date and time band
  */
 async function sendSlotsListMenu({ to, facilityType = 'cricket', date, timeBand = null, result }) {
-  const isCricket = facilityType.toLowerCase().includes('cricket');
-  const sportEmoji = isCricket ? '🏏' : '⚽';
-  const sportName = isCricket ? 'Cricket Turf' : 'Football Turf';
+  const resolved = result?.sportMeta
+    ? { meta: result.sportMeta, refId: result.turfId || facilityType }
+    : await resolveFacilityMeta(facilityType);
+  const { meta, refId } = resolved;
+  const sportEmoji = meta.emoji;
+  const sportName = meta.displayName;
   const todayIST = getTodayString();
   const tomorrowIST = getISTDate(1);
   const dateFormatted = formatDisplayDate(date);
@@ -619,28 +790,28 @@ async function sendSlotsListMenu({ to, facilityType = 'cricket', date, timeBand 
   const sessionLabel = timeBand && bandHeaders[timeBand] ? ` • ${bandHeaders[timeBand]}` : '';
 
   if (result.isClosed) {
+    const activeSports = await getActiveFacilities();
+    const otherSportBtn = buildOtherSportButton(activeSports, refId);
+    const closedButtons = [
+      { id: `DATE_PICKER_${refId}`, title: '🗓️ Pick Another Date' },
+      ...(otherSportBtn ? [otherSportBtn] : []),
+      { id: 'BTN_STAFF', title: '👤 Talk to Desk' },
+    ];
+
     if (result.isTournament) {
       return sendInteractiveButtons({
         to,
         headerText: 'Tournament Match Day',
-        bodyText: `🏆 *${result.tournamentName}*\n\nThe ${sportName} is reserved for the entire day on *${dateLabel}* for tournament matches.\n\nYou are welcome to visit the club to watch the matches! Would you like to check another date or sport?`,
-        buttons: [
-          { id: `DATE_PICKER_${facilityType}`, title: '🗓️ Pick Another Date' },
-          { id: isCricket ? 'BTN_FOOTBALL_SLOTS' : 'BTN_CRICKET_SLOTS', title: isCricket ? '⚽ Check Football' : '🏏 Check Cricket' },
-          { id: 'BTN_STAFF', title: '👤 Talk to Desk' },
-        ],
+        bodyText: `🏆 *${result.tournamentName}*\n\n${sportName} is reserved for the entire day on *${dateLabel}* for tournament matches.\n\nYou are welcome to visit the club to watch the matches! Would you like to check another date or sport?`,
+        buttons: closedButtons,
       });
     }
 
     return sendInteractiveButtons({
       to,
-      headerText: `${sportName} Closed`,
+      headerText: `${sportName} Closed`.substring(0, 60),
       bodyText: `⚠️ *Update for ${dateLabel}:*\n${result.reason}\n\nWould you like to check another date or speak with our desk staff?`,
-      buttons: [
-        { id: `DATE_PICKER_${facilityType}`, title: '🗓️ Pick Another Date' },
-        { id: isCricket ? 'BTN_FOOTBALL_SLOTS' : 'BTN_CRICKET_SLOTS', title: isCricket ? '⚽ Check Football' : '🏏 Check Cricket' },
-        { id: 'BTN_STAFF', title: '👤 Talk to Desk' },
-      ],
+      buttons: closedButtons,
     });
   }
 
@@ -651,8 +822,8 @@ async function sendSlotsListMenu({ to, facilityType = 'cricket', date, timeBand 
         headerText: 'Tournament Session',
         bodyText: `🏆 Evening slots on *${dateLabel}* are reserved for *${result.activeTournament.name}* (${formatTime12h(result.activeTournament.daily_start_time || '18:00')} - ${formatTime12h(result.activeTournament.daily_end_time || '23:00')}).\n\nMorning and afternoon slots are open for regular bookings!`,
         buttons: [
-          { id: `SESSION_PICKER_${date}_${facilityType}`, title: '☀️ Other Sessions' },
-          { id: `DATE_PICKER_${facilityType}`, title: '🗓️ Pick Another Date' },
+          { id: `SESSION_PICKER_${date}_${refId}`, title: '☀️ Other Sessions' },
+          { id: `DATE_PICKER_${refId}`, title: '🗓️ Pick Another Date' },
           { id: 'BTN_STAFF', title: '👤 Talk to Desk' },
         ],
       });
@@ -660,12 +831,12 @@ async function sendSlotsListMenu({ to, facilityType = 'cricket', date, timeBand 
 
     return sendInteractiveButtons({
       to,
-      headerText: `${sportEmoji} ${sportName}`,
+      headerText: `${sportEmoji} ${sportName}`.substring(0, 60),
       bodyText:
         `All slots for *${dateLabel}${sessionLabel}* are currently booked or have passed!\n\nWould you like to check other sessions or pick another date?`,
       buttons: [
-        { id: `SESSION_PICKER_${date}_${facilityType}`, title: '⏰ Other Sessions' },
-        { id: `DATE_PICKER_${facilityType}`, title: '🗓️ Other Date' },
+        { id: `SESSION_PICKER_${date}_${refId}`, title: '⏰ Other Sessions' },
+        { id: `DATE_PICKER_${refId}`, title: '🗓️ Other Date' },
         { id: 'BTN_STAFF', title: '👤 Talk to Desk' },
       ],
     });
@@ -694,7 +865,7 @@ async function sendSlotsListMenu({ to, facilityType = 'cricket', date, timeBand 
 
   return sendInteractiveList({
     to,
-    headerText: `${sportEmoji} ${sportName}`,
+    headerText: `${sportEmoji} ${sportName}`.substring(0, 60),
     bodyText:
 `*AVAILABLE ${sportName.toUpperCase()} SLOTS FOR ${dateLabel.toUpperCase()}:*
 ${timeBand && bandHeaders[timeBand] ? `📌 Session: *${bandHeaders[timeBand]}*\n` : ''}
@@ -755,15 +926,12 @@ async function initiateSlotBooking({ from, slotId, userName = '' }) {
     `, [slot.date, slot.start_time, slot.id, slot.physical_resource_id]);
 
     if (conflict.rows.length > 0) {
+      const activeSports = await getActiveFacilities();
       return sendInteractiveButtons({
         to: from,
         headerText: 'Slot Already Reserved',
         bodyText: `⚠️ The ${formatTime12h(slot.start_time)} - ${formatTime12h(slot.end_time)} slot was just booked by another player.\n\nWould you like to check remaining slots?`,
-        buttons: [
-          { id: 'BTN_CRICKET_SLOTS', title: '🏏 Cricket Slots' },
-          { id: 'BTN_FOOTBALL_SLOTS', title: '⚽ Football Slots' },
-          { id: 'BTN_STAFF', title: '👤 Talk to Desk' },
-        ],
+        buttons: buildSportActionButtons(activeSports, { includeStaff: true }),
       });
     }
 
@@ -980,14 +1148,12 @@ async function handleUtrSubmission({ from, utr, session, io, userName = '' }) {
 
     if (conflictRes.rows.length > 0) {
       clearBookingSession(from);
+      const activeSports = await getActiveFacilities();
       return sendInteractiveButtons({
         to: from,
         headerText: 'Slot Conflict',
         bodyText: `⚠️ Apologies! This slot was booked right before your UPI Ref ID was received.\n\nPlease contact our arena manager to assign you another slot or issue an immediate refund.`,
-        buttons: [
-          { id: 'BTN_STAFF', title: '👤 Call Manager' },
-          { id: 'BTN_CRICKET_SLOTS', title: '🏏 Other Slots' },
-        ],
+        buttons: buildSportActionButtons(activeSports, { includeStaff: true, bookButtonTitle: '🏟️ Other Slots' }),
       });
     }
 
@@ -1536,15 +1702,12 @@ Our turf manager is also reachable directly at 📞 +91 9595153006.`;
   ) {
     if (activeSession) {
       clearBookingSession(from);
+      const activeSports = await getActiveFacilities();
       return sendInteractiveButtons({
         to: from,
         headerText: 'Reservation Cancelled',
         bodyText: `Your reservation for ${activeSession.turfName} (${activeSession.timeStr}) has been released.\n\nLet us know if you'd like to check other times!`,
-        buttons: [
-          { id: 'BTN_CRICKET_SLOTS', title: '🏏 Cricket Slots' },
-          { id: 'BTN_FOOTBALL_SLOTS', title: '⚽ Football Slots' },
-          { id: 'BTN_PRICING', title: '💰 Pricing & Rates' },
-        ],
+        buttons: buildSportActionButtons(activeSports, { includePricing: true }),
       });
     }
   }
@@ -2051,15 +2214,12 @@ Please check the spelling or proceed with payment of *₹${activeSession.price}*
 
   // Handle image upload when user has NO active booking session
   if (mediaId || base64Data) {
+    const activeSports = await getActiveFacilities();
     return sendInteractiveButtons({
       to: from,
       headerText: 'Image Received',
       bodyText: `📸 We received your image, but you don't have an active slot reservation waiting for payment.\n\nWould you like to check available slots or book now?`,
-      buttons: [
-        { id: 'BTN_CRICKET_SLOTS', title: '🏏 Cricket Slots' },
-        { id: 'BTN_FOOTBALL_SLOTS', title: '⚽ Football Slots' },
-        { id: 'BTN_STAFF', title: '👤 Talk to Desk' },
-      ],
+      buttons: buildSportActionButtons(activeSports, { includeStaff: true }),
     });
   }
 
@@ -2160,13 +2320,16 @@ We have locked your favorite slot:
         });
       }
 
+      const activeSports = await getActiveFacilities();
+      const sportsSummary = activeSports.map((f) => getSportMeta(f).displayName).join(', ') || 'Sports Turf';
+
       const walletMsg =
 `🪙 *SHRI TRIMURTI REWARDS WALLET* 🏆
 
 👤 *Captain:* ${userName || 'Player'} (+91 ${customerPhone})
 📊 *Lifetime Matches:* ${loyaltyStatus.lifetime_bookings_count} Matches
 
-${loyaltyStatus.spendable_balance > 0 ? `🔓 *SPENDABLE BALANCE:* *${loyaltyStatus.spendable_balance} TC* (Worth ₹${loyaltyStatus.spendable_inr_value})\n✅ Ready to redeem on your next Cricket Turf or Football Turf match!` : `💳 *Spendable Balance:* 0 Trimurti Coins`}
+${loyaltyStatus.spendable_balance > 0 ? `🔓 *SPENDABLE BALANCE:* *${loyaltyStatus.spendable_balance} TC* (Worth ₹${loyaltyStatus.spendable_inr_value})\n✅ Ready to redeem on your next ${sportsSummary} match!` : `💳 *Spendable Balance:* 0 Trimurti Coins`}
 
 📦 *LOCKED VAULT PROGRESS:*
 Cycle: Milestone ${loyaltyStatus.completed_milestones + 1} (Goal: ${loyaltyStatus.milestone_target} matches)
@@ -2181,15 +2344,23 @@ Progress: ${loyaltyStatus.current_cycle_bookings} / ${loyaltyStatus.milestone_ta
         to: from,
         headerText: 'Trimurti Coins & Vault',
         bodyText: walletMsg,
-        buttons: [
-          { id: 'BTN_CRICKET_SLOTS', title: '🏏 Cricket Slots' },
-          { id: 'BTN_FOOTBALL_SLOTS', title: '⚽ Football Slots' },
-          { id: 'BTN_STAFF', title: '👤 Talk to Desk' },
-        ],
+        buttons: buildSportActionButtons(activeSports, { includeStaff: true }),
       });
     } catch (waLoyaltyErr) {
       console.error('[WHATSAPP LOYALTY CARD ERROR]', waLoyaltyErr.message);
     }
+  }
+
+  // ----------------------------------------------------
+  // A2. Choose Sport List Menu & Direct Sport Selection
+  // ----------------------------------------------------
+  if (payload === 'BTN_CHOOSE_SPORT') {
+    return sendSportSelectionMenu({ to: from });
+  }
+
+  if (payload.startsWith('SPORT_')) {
+    const facilityRef = payload.replace('SPORT_', '').trim();
+    return sendSlotsForFacility({ to: from, facilityRef });
   }
 
   // ----------------------------------------------------
@@ -2201,35 +2372,38 @@ Progress: ${loyaltyStatus.current_cycle_bookings} / ${loyaltyStatus.milestone_ta
   }
 
   // ----------------------------------------------------
-  // B0. Handle Session / Time Band Picker Request (e.g. SESSION_PICKER_2026-11-12_cricket)
+  // B0. Handle Session / Time Band Picker Request (e.g. SESSION_PICKER_2026-11-12_<idOrType>)
   // ----------------------------------------------------
   if (payload.startsWith('SESSION_PICKER_')) {
-    const parts = payload.replace('SESSION_PICKER_', '').split('_');
-    const selectedDate = parts[0];
-    const facilityType = parts[1] || 'cricket';
+    const rest = payload.replace('SESSION_PICKER_', '');
+    const sep = rest.indexOf('_');
+    const selectedDate = sep !== -1 ? rest.slice(0, sep) : rest;
+    const facilityType = (sep !== -1 ? rest.slice(sep + 1) : '') || 'cricket';
 
     const result = await getAvailableSlotsForDate(facilityType, selectedDate, null);
     if (result.isClosed) {
-      return sendSlotsListMenu({ to: from, facilityType, date: selectedDate, timeBand: null, result });
+      return sendSlotsListMenu({ to: from, facilityType: result.turfId || facilityType, date: selectedDate, timeBand: null, result });
     }
-    return sendTimeBandPrompt({ to: from, facilityType, date: selectedDate, counts: result.counts, result });
+    return sendTimeBandPrompt({ to: from, facilityType: result.turfId || facilityType, date: selectedDate, counts: result.counts, result });
   }
 
   // ----------------------------------------------------
-  // B1. Handle Time Band Selection Click (e.g. BAND_2026-11-12_cricket_night)
+  // B1. Handle Time Band Selection Click (e.g. BAND_2026-11-12_<idOrType>_night)
   // ----------------------------------------------------
   if (payload.startsWith('BAND_')) {
-    const parts = payload.replace('BAND_', '').split('_');
-    const selectedDate = parts[0];
-    const facilityType = parts[1] || 'cricket';
-    const timeBand = parts[2] || 'night';
+    const rest = payload.replace('BAND_', '');
+    const firstSep = rest.indexOf('_');
+    const lastSep = rest.lastIndexOf('_');
+    const selectedDate = firstSep !== -1 ? rest.slice(0, firstSep) : rest;
+    const facilityType = (firstSep !== -1 && lastSep > firstSep ? rest.slice(firstSep + 1, lastSep) : '') || 'cricket';
+    const timeBand = (lastSep !== -1 ? rest.slice(lastSep + 1) : '') || 'night';
 
     const result = await getAvailableSlotsForDate(facilityType, selectedDate, timeBand);
-    return sendSlotsListMenu({ to: from, facilityType, date: selectedDate, timeBand, result });
+    return sendSlotsListMenu({ to: from, facilityType: result.turfId || facilityType, date: selectedDate, timeBand, result });
   }
 
   // ----------------------------------------------------
-  // B2. Handle Date Picker List Request (e.g. DATE_PICKER_cricket)
+  // B2. Handle Date Picker List Request (e.g. DATE_PICKER_<idOrType>)
   // ----------------------------------------------------
   if (payload.startsWith('DATE_PICKER_')) {
     const facilityType = payload.replace('DATE_PICKER_', '').trim();
@@ -2237,30 +2411,33 @@ Progress: ${loyaltyStatus.current_cycle_bookings} / ${loyaltyStatus.milestone_ta
   }
 
   // ----------------------------------------------------
-  // B3. Handle Date Selection Click (e.g. DATE_2026-11-12_cricket)
+  // B3. Handle Date Selection Click (e.g. DATE_2026-11-12_<idOrType>)
   // ----------------------------------------------------
   if (payload.startsWith('DATE_')) {
-    const parts = payload.replace('DATE_', '').split('_');
-    const selectedDate = parts[0];
-    const facilityType = parts[1] || 'cricket';
+    const rest = payload.replace('DATE_', '');
+    const sep = rest.indexOf('_');
+    const selectedDate = sep !== -1 ? rest.slice(0, sep) : rest;
+    const facilityType = (sep !== -1 ? rest.slice(sep + 1) : '') || 'cricket';
 
     const result = await getAvailableSlotsForDate(facilityType, selectedDate, null);
+    const resolvedRef = result.turfId || facilityType;
 
     if (result.isClosed) {
-      return sendSlotsListMenu({ to: from, facilityType, date: selectedDate, timeBand: null, result });
+      return sendSlotsListMenu({ to: from, facilityType: resolvedRef, date: selectedDate, timeBand: null, result });
     }
 
     if (!result.slots || result.slots.length === 0) {
-      const isCricket = facilityType.toLowerCase().includes('cricket');
-      const sportName = isCricket ? 'Cricket Turf' : 'Football Turf';
+      const resolvedMeta = result.sportMeta || (await resolveFacilityMeta(resolvedRef)).meta;
       const dateFormatted = formatDisplayDate(selectedDate);
+      const activeSports = await getActiveFacilities();
+      const otherSportBtn = buildOtherSportButton(activeSports, resolvedRef);
       return sendInteractiveButtons({
         to: from,
-        headerText: sportName,
-        bodyText: `No vacant slots available for *${dateFormatted}*.\n\nWould you like to pick another date or check ${isCricket ? 'Football' : 'Cricket'}?`,
+        headerText: resolvedMeta.displayName.substring(0, 60),
+        bodyText: `No vacant slots available for *${resolvedMeta.displayName}* on *${dateFormatted}*.\n\nWould you like to pick another date or check another sport?`,
         buttons: [
-          { id: `DATE_PICKER_${facilityType}`, title: '🗓️ Pick Another Date' },
-          { id: isCricket ? 'BTN_FOOTBALL_SLOTS' : 'BTN_CRICKET_SLOTS', title: isCricket ? '⚽ Check Football' : '🏏 Check Cricket' },
+          { id: `DATE_PICKER_${resolvedRef}`, title: '🗓️ Pick Another Date' },
+          ...(otherSportBtn ? [otherSportBtn] : []),
           { id: 'BTN_STAFF', title: '👤 Talk to Desk' },
         ],
       });
@@ -2268,11 +2445,11 @@ Progress: ${loyaltyStatus.current_cycle_bookings} / ${loyaltyStatus.milestone_ta
 
     // If available slots > 10, present Option 3: 3 Time Bands
     if (result.slots.length > 10) {
-      return sendTimeBandPrompt({ to: from, facilityType, date: selectedDate, counts: result.counts, result });
+      return sendTimeBandPrompt({ to: from, facilityType: resolvedRef, date: selectedDate, counts: result.counts, result });
     }
 
     // If 10 or fewer slots, display them directly in the list
-    return sendSlotsListMenu({ to: from, facilityType, date: selectedDate, timeBand: null, result });
+    return sendSlotsListMenu({ to: from, facilityType: resolvedRef, date: selectedDate, timeBand: null, result });
   }
 
   // ----------------------------------------------------
@@ -2299,89 +2476,34 @@ Progress: ${loyaltyStatus.current_cycle_bookings} / ${loyaltyStatus.milestone_ta
       });
     }
 
+    const activeSports = await getActiveFacilities();
     return sendInteractiveButtons({
       to: from,
       headerText: 'UPI Ref ID Received',
       bodyText: `We received UPI Ref ID (*${standaloneUtrMatch[0]}*), but no active slot reservation was found.\n\nPlease pick a slot first to link your payment:`,
-      buttons: [
-        { id: 'BTN_CRICKET_SLOTS', title: '🏏 Cricket Slots' },
-        { id: 'BTN_FOOTBALL_SLOTS', title: '⚽ Football Slots' },
-        { id: 'BTN_STAFF', title: '👤 Call Staff' },
-      ],
+      buttons: buildSportActionButtons(activeSports, { includeStaff: true }),
     });
   }
 
   // ----------------------------------------------------
-  // D. Cricket Slots Handler
+  // D. Dynamic Sport Slots Handler (Active DB Sports + Legacy Button Support)
   // ----------------------------------------------------
-  if (
-    payload === 'BTN_CRICKET_SLOTS' ||
-    normalizedText.includes('cricket') ||
-    normalizedText.includes('box')
-  ) {
+  const activeFacilities = await getActiveFacilities();
+  const matchedSport = payload === 'BTN_CRICKET_SLOTS'
+    ? await findFacilityByRef('cricket', activeFacilities)
+    : payload === 'BTN_FOOTBALL_SLOTS'
+      ? await findFacilityByRef('football', activeFacilities)
+      : detectSportFromText(normalizedText, activeFacilities);
+
+  if (matchedSport) {
     const naturalDate = parseNaturalDate(normalizedText);
     const timeBand = parseTimeBand(normalizedText);
-
-    if (naturalDate && timeBand) {
-      const result = await getAvailableSlotsForDate('cricket', naturalDate, timeBand);
-      return sendSlotsListMenu({ to: from, facilityType: 'cricket', date: naturalDate, timeBand, result });
-    }
-
-    if (naturalDate) {
-      const result = await getAvailableSlotsForDate('cricket', naturalDate, null);
-      if (result.isClosed) {
-        return sendSlotsListMenu({ to: from, facilityType: 'cricket', date: naturalDate, timeBand: null, result });
-      }
-      if (result.slots.length > 10) {
-        return sendTimeBandPrompt({ to: from, facilityType: 'cricket', date: naturalDate, counts: result.counts, result });
-      }
-      return sendSlotsListMenu({ to: from, facilityType: 'cricket', date: naturalDate, timeBand: null, result });
-    }
-
-    if (timeBand) {
-      const today = getTodayString();
-      const result = await getAvailableSlotsForDate('cricket', today, timeBand);
-      return sendSlotsListMenu({ to: from, facilityType: 'cricket', date: today, timeBand, result });
-    }
-
-    // Default: Present Date Selection (Today, Tomorrow, Next 7 Days)
-    return sendDatePickerPrompt({ to: from, facilityType: 'cricket' });
-  }
-
-  // ----------------------------------------------------
-  // E. Football Slots Handler
-  // ----------------------------------------------------
-  if (
-    payload === 'BTN_FOOTBALL_SLOTS' ||
-    normalizedText.includes('football') ||
-    normalizedText.includes('soccer')
-  ) {
-    const naturalDate = parseNaturalDate(normalizedText);
-    const timeBand = parseTimeBand(normalizedText);
-
-    if (naturalDate && timeBand) {
-      const result = await getAvailableSlotsForDate('football', naturalDate, timeBand);
-      return sendSlotsListMenu({ to: from, facilityType: 'football', date: naturalDate, timeBand, result });
-    }
-
-    if (naturalDate) {
-      const result = await getAvailableSlotsForDate('football', naturalDate, null);
-      if (result.isClosed) {
-        return sendSlotsListMenu({ to: from, facilityType: 'football', date: naturalDate, timeBand: null, result });
-      }
-      if (result.slots.length > 10) {
-        return sendTimeBandPrompt({ to: from, facilityType: 'football', date: naturalDate, counts: result.counts, result });
-      }
-      return sendSlotsListMenu({ to: from, facilityType: 'football', date: naturalDate, timeBand: null, result });
-    }
-
-    if (timeBand) {
-      const today = getTodayString();
-      const result = await getAvailableSlotsForDate('football', today, timeBand);
-      return sendSlotsListMenu({ to: from, facilityType: 'football', date: today, timeBand, result });
-    }
-
-    return sendDatePickerPrompt({ to: from, facilityType: 'football' });
+    return sendSlotsForFacility({
+      to: from,
+      facilityRef: matchedSport.id,
+      naturalDate,
+      timeBand,
+    });
   }
 
   // ----------------------------------------------------
@@ -2396,7 +2518,7 @@ Progress: ${loyaltyStatus.current_cycle_bookings} / ${loyaltyStatus.milestone_ta
     normalizedText.includes('thank you')
   ) {
     const thanksMsg =
-`You're very welcome! 🙌 We look forward to hosting your squad at *Shri Trimurti Fitness Club*! 🏏⚽
+`You're very welcome! 🙌 We look forward to hosting your squad at *Shri Trimurti Fitness Club*! 🏆
 
 Need to check other times or book another session? Choose an option below:`;
 
@@ -2404,11 +2526,7 @@ Need to check other times or book another session? Choose an option below:`;
       to: from,
       headerText: 'Shri Trimurti Fitness Club',
       bodyText: thanksMsg,
-      buttons: [
-        { id: 'BTN_CRICKET_SLOTS', title: '🏏 Cricket Slots' },
-        { id: 'BTN_FOOTBALL_SLOTS', title: '⚽ Football Slots' },
-        { id: 'BTN_LOCATION', title: '📍 Directions' },
-      ],
+      buttons: buildSportActionButtons(activeFacilities, { includeLocation: true }),
     });
   }
 
@@ -2423,16 +2541,20 @@ Need to check other times or book another session? Choose an option below:`;
     normalizedText.includes('kal') ||
     normalizedText.includes('tomorrow')
   ) {
+    if (activeFacilities.length > 2) {
+      return sendSportSelectionMenu({
+        to: from,
+        facilities: activeFacilities,
+        headerText: '🏟️ Check Live Slots',
+        bodyText: 'Which sport would you like to check today?\n\nSelect a sport below to view real-time vacant slots and reserve directly with our official UPI QR code:',
+      });
+    }
     return sendInteractiveButtons({
       to: from,
       headerText: 'Check Live Slots',
       bodyText:
         'Which sport would you like to check today?\n\nTap below to view real-time vacant slots and reserve directly with our official UPI QR code:',
-      buttons: [
-        { id: 'BTN_CRICKET_SLOTS', title: '🏏 Cricket Slots' },
-        { id: 'BTN_FOOTBALL_SLOTS', title: '⚽ Football Slots' },
-        { id: 'BTN_PRICING', title: '💰 Pricing & Rates' },
-      ],
+      buttons: buildSportActionButtons(activeFacilities, { includePricing: true }),
     });
   }
 
@@ -2450,7 +2572,7 @@ Need to check other times or book another session? Choose an option below:`;
 
     let turfSections = '';
     for (const t of details.turfs) {
-      const sportEmoji = t.facility_type?.toLowerCase().includes('cricket') ? '🏏' : '⚽';
+      const meta = getSportMeta(t);
       const dayRate = Math.round(Number(t.weekday_day_price || 700));
       const nightWeekday = Math.round(Number(t.weekday_night_price || 900));
       const nightWeekend = Math.round(Number(t.weekend_night_price || 1000));
@@ -2458,14 +2580,21 @@ Need to check other times or book another session? Choose an option below:`;
         ? `*₹${nightWeekday} / hr*`
         : `*₹${nightWeekday}* (Mon-Fri) • *₹${nightWeekend}* (Sat-Sun)`;
 
-      turfSections += `\n${sportEmoji} *${t.name} Turf:*
+      if (t.pricing_model === 'hourly') {
+        turfSections += `\n${meta.emoji} *${meta.displayName}:*
+• Hourly Rate (${details.openStr} - ${details.closeStr}): *₹${dayRate} / hr* (${t.table_count || 1} table(s))\n`;
+      } else {
+        turfSections += `\n${meta.emoji} *${meta.displayName}:*
 • Day Slots (${details.openStr} - 6:00 PM): *₹${dayRate} / hr*
 • Floodlit Night (6:00 PM - ${details.closeStr}): ${nightRateStr}`;
 
-      if (t.facility_type?.toLowerCase().includes('cricket')) {
-        turfSections += `\n• _Includes premium cricket bats, leather/tennis balls & stumps._\n`;
-      } else if (t.facility_type?.toLowerCase().includes('football')) {
-        turfSections += `\n• _Includes official match footballs, goals & bibs._\n`;
+        if (t.facility_type?.toLowerCase().includes('cricket')) {
+          turfSections += `\n• _Includes premium cricket bats, leather/tennis balls & stumps._\n`;
+        } else if (t.facility_type?.toLowerCase().includes('football')) {
+          turfSections += `\n• _Includes official match footballs, goals & bibs._\n`;
+        } else {
+          turfSections += `\n`;
+        }
       }
     }
 
@@ -2477,17 +2606,13 @@ ${turfSections}
 • Covered player dugout & spectator lounge
 • Purified drinking water & chilled energy drinks
 
-Ready to hit the pitch?`;
+Ready to play?`;
 
     return sendInteractiveButtons({
       to: from,
       headerText: 'Pricing & Amenities',
       bodyText: pricingMsg,
-      buttons: [
-        { id: 'BTN_CRICKET_SLOTS', title: '🏏 Book Cricket' },
-        { id: 'BTN_FOOTBALL_SLOTS', title: '⚽ Book Football' },
-        { id: 'BTN_LOCATION', title: '📍 Directions' },
-      ],
+      buttons: buildSportActionButtons(details.turfs, { includeLocation: true }),
     });
   }
 
@@ -2524,10 +2649,7 @@ ${settings.google_maps_url}
       to: from,
       headerText: 'Fitness Club Info',
       bodyText: locationMsg,
-      buttons: [
-        { id: 'BTN_CRICKET_SLOTS', title: '🏏 Check Slots' },
-        { id: 'BTN_STAFF', title: '👤 Call Staff' },
-      ],
+      buttons: buildSportActionButtons(details.turfs, { includeStaff: true, bookButtonTitle: '🏟️ Check Slots' }),
     });
   }
 
@@ -2563,22 +2685,24 @@ For corporate events, full-day tournaments, or recurring league bookings, please
   // ----------------------------------------------------
   // J. Default / Welcome Greeting Menu
   // ----------------------------------------------------
+  const sportLabels = activeFacilities.map((f) => getSportMeta(f).name);
+  const sportsLine = sportLabels.length > 1
+    ? `${sportLabels.slice(0, -1).join(', ')} & ${sportLabels[sportLabels.length - 1]}`
+    : (sportLabels[0] || 'Cricket & Football');
+  const sportEmojis = activeFacilities.slice(0, 4).map((f) => getSportMeta(f).emoji).join('') || '🏏⚽';
+
   const welcomeMsg =
-`Welcome to *Shri Trimurti Fitness Club*! 🏏⚽
+`Welcome to *Shri Trimurti Fitness Club*! ${sportEmojis}
 
-Koparde's premier floodlit venue for Cricket & Football.
+Koparde's premier floodlit venue for ${sportsLine}.
 
-Book your turf slot directly here on WhatsApp with instant UPI payment, or check live availability below:`;
+Book your slot directly here on WhatsApp with instant UPI payment, or check live availability below:`;
 
   return sendInteractiveButtons({
     to: from,
     headerText: 'Shri Trimurti Fitness Club',
     bodyText: welcomeMsg,
-    buttons: [
-      { id: 'BTN_CRICKET_SLOTS', title: '🏏 Cricket Slots' },
-      { id: 'BTN_FOOTBALL_SLOTS', title: '⚽ Football Slots' },
-      { id: 'BTN_PRICING', title: '💰 Pricing & Rules' },
-    ],
+    buttons: buildSportActionButtons(activeFacilities, { includePricing: true }),
   });
 }
 
