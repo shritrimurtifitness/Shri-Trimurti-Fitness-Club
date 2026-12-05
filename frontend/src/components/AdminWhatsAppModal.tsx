@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,7 +14,9 @@ import {
   ExternalLink 
 } from "lucide-react";
 import { toast } from "sonner";
+import api from "@/lib/api";
 import { 
+  ARENA_DEFAULT_MAP_URL,
   getWhatsAppUrl, 
   generateAdminBookingConfirmMessage, 
   generateAdminReminderMessage, 
@@ -45,13 +47,30 @@ interface Props {
 type TemplateType = "confirm" | "reminder" | "utr_request" | "custom";
 
 export default function AdminWhatsAppModal({ isOpen, onClose, booking }: Props) {
-  if (!booking) return null;
-
   const [activeTemplate, setActiveTemplate] = useState<TemplateType>(
-    booking.rawStatus === "pending_verification" ? "utr_request" : "confirm"
+    booking?.rawStatus === "pending_verification" ? "utr_request" : "confirm"
   );
   const [customText, setCustomText] = useState("");
   const [copied, setCopied] = useState(false);
+  const [mapUrl, setMapUrl] = useState(ARENA_DEFAULT_MAP_URL);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    api
+      .get("/settings/contact")
+      .then((res) => {
+        if (active && res.data?.google_maps_url) {
+          setMapUrl(res.data.google_maps_url);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
+  if (!booking) return null;
 
   const confirmMsg = generateAdminBookingConfirmMessage({
     customerName: booking.customerName,
@@ -64,6 +83,7 @@ export default function AdminWhatsAppModal({ isOpen, onClose, booking }: Props) 
     remainingAmount: booking.remainingAmount,
     couponCode: booking.couponCode,
     discountAmount: booking.discountAmount,
+    mapUrl,
   });
 
   const reminderMsg = generateAdminReminderMessage({

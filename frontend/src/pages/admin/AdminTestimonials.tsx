@@ -59,7 +59,7 @@ export default function AdminTestimonials() {
       const res = await api.get("/settings/contact");
       setGoogleRating(res.data.google_rating?.toString() || "4.6");
       setGoogleCount(res.data.google_reviews_count?.toString() || "150");
-      setGoogleUrl(res.data.google_maps_url || "https://maps.app.goo.gl/XCxniFWMMtnfw2MJA");
+      setGoogleUrl(res.data.google_maps_url || "https://www.google.com/maps?cid=9618995182126548358");
       setGoogleReviewUrl(res.data.google_review_url || "https://g.page/r/CYbF2I4niX2FEBM/review");
       if (typeof res.data.show_testimonials === "boolean") {
         setShowTestimonials(res.data.show_testimonials);
@@ -269,7 +269,7 @@ export default function AdminTestimonials() {
                 value={googleUrl} 
                 onChange={e => setGoogleUrl(e.target.value)}
                 className="bg-background pr-10 h-9"
-                placeholder="https://maps.app.goo.gl/XCxniFWMMtnfw2MJA"
+                placeholder="https://www.google.com/maps?cid=9618995182126548358"
               />
               <a href={googleUrl} target="_blank" rel="noreferrer" className="absolute right-3 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 transition-opacity">
                 <ExternalLink className="w-4 h-4" />

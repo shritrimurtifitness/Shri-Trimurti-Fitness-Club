@@ -23,8 +23,8 @@ export default function ContactSection() {
     phone: "+91 9595153006",
     email: "shritrimurtifitness@gmail.com",
     working_hours: "Mon–Sun: 6:00 AM – 12:00 AM",
-    google_maps_url: "https://maps.app.goo.gl/XCxniFWMMtnfw2MJA",
-    map_embed_url: "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3821.6516423908665!2d74.120735!3d16.6943068!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bc1adfbed242d0d%3A0x78d9a54fdca8460e!2sShri%20Trimurti%20Fitness%20Club!5e0!3m2!1sen!2sin!4v1794397156504!5m2!1sen!2sin",
+    google_maps_url: "https://www.google.com/maps?cid=9618995182126548358",
+    map_embed_url: "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d19129.70333786161!2d74.11225019999999!3d16.678912!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bc1ad9cb587ae91%3A0x857d89278ed8c586!2sTurf%20Ground%20Shri%20Trimurti%20Fitness%20Club!5e1!3m2!1sen!2sin!4v1796452117186!5m2!1sen!2sin",
     show_location_map: true,
   });
 
@@ -195,7 +195,7 @@ export default function ContactSection() {
 
             {contact.show_location_map !== false && contact.address && (
               <a
-                href={contact.google_maps_url || (contact.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(contact.address)}` : "https://maps.app.goo.gl/XCxniFWMMtnfw2MJA")}
+                href={contact.google_maps_url || (contact.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(contact.address)}` : "https://www.google.com/maps?cid=9618995182126548358")}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center justify-center gap-2 w-full px-5 py-3.5 bg-gradient-turf text-primary-foreground rounded-xl font-bold text-sm shadow-turf hover:opacity-95 transition-opacity"

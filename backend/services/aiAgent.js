@@ -40,7 +40,7 @@ function updateMemory(phone, userMessage, aiResponse) {
  */
 function buildSystemInstruction(settings = {}, activeTurfs = []) {
   const address = settings.address || 'Near Yashwant Bank, Kuditre Factory , Koparde';
-  const mapsUrl = settings.google_maps_url || 'https://maps.app.goo.gl/XCxniFWMMtnfw2MJA';
+  const mapsUrl = settings.google_maps_url || 'https://www.google.com/maps?cid=9618995182126548358';
   const phone = settings.phone || '+91 9595153006';
   const hours = settings.working_hours || 'Open 7 days a week, 5:00 AM to 11:00 PM';
 

@@ -248,7 +248,7 @@ export default function TestimonialsSection() {
               </Button>
             </a>
             <a
-              href={settings?.google_maps_url || "https://maps.app.goo.gl/XCxniFWMMtnfw2MJA"}
+              href={settings?.google_maps_url || "https://www.google.com/maps?cid=9618995182126548358"}
               target="_blank"
               rel="noopener noreferrer"
             >

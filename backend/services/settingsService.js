@@ -6,7 +6,7 @@ const DEFAULT_SETTINGS = {
   phone: '+91 9595153006',
   email: 'shritrimurtifitness@gmail.com',
   working_hours: 'Mon–Sun: 6:00 AM – 12:00 AM',
-  google_maps_url: 'https://maps.app.goo.gl/XCxniFWMMtnfw2MJA',
+  google_maps_url: 'https://www.google.com/maps?cid=9618995182126548358',
   upi_id: 'harshvardhanp@slc',
   upi_qr_url: 'https://res.cloudinary.com/dvie6djfw/image/upload/v1794394762/shri-trimurti-fitness-club/upi-qr/active_upi_qr.png',
   google_rating: 4.6,

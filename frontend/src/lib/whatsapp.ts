@@ -4,7 +4,7 @@
  */
 
 export const ARENA_VENUE_NAME = "SHRI TRIMURTI FITNESS CLUB";
-export const ARENA_DEFAULT_MAP_URL = "https://maps.app.goo.gl/XCxniFWMMtnfw2MJA";
+export const ARENA_DEFAULT_MAP_URL = "https://www.google.com/maps?cid=9618995182126548358";
 
 /**
  * Sanitizes and formats an Indian phone number for WhatsApp deep-linking.

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,8 @@ import {
   Sparkles
 } from "lucide-react";
 import { toast } from "sonner";
-import { generateTeamSplitMessage, getWhatsAppUrl } from "@/lib/whatsapp";
+import api from "@/lib/api";
+import { ARENA_DEFAULT_MAP_URL, generateTeamSplitMessage, getWhatsAppUrl } from "@/lib/whatsapp";
 
 interface Props {
   isOpen: boolean;
@@ -42,6 +43,23 @@ export default function TeamSplitModal({
   const [captainUpi, setCaptainUpi] = useState(defaultUpiOrPhone);
   const [copied, setCopied] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const [mapUrl, setMapUrl] = useState(ARENA_DEFAULT_MAP_URL);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    api
+      .get("/settings/contact")
+      .then((res) => {
+        if (active && res.data?.google_maps_url) {
+          setMapUrl(res.data.google_maps_url);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   const perHead = Math.ceil(totalPrice / Math.max(1, playerCount));
 
@@ -52,7 +70,8 @@ export default function TeamSplitModal({
     timeSlot,
     totalPrice,
     playerCount,
-    captainUpi: captainUpi.trim()
+    captainUpi: captainUpi.trim(),
+    mapUrl,
   });
 
   const handleShareWhatsApp = () => {
