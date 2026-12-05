@@ -695,6 +695,29 @@ router.patch('/:id/cancel-pending', async (req, res) => {
 router.patch('/:id/cancel', authMiddleware, async (req, res) => {
   try {
     const { id } = req.params;
+    const reason = req.body?.reason ? String(req.body.reason).trim() : '';
+
+    // Fetch existing booking + customer + slot details before updating (prevents duplicate alerts if already cancelled)
+    const existingRes = await pool.query(`
+      SELECT b.id, b.status, b.payment_status, b.paid_amount,
+             u.name as customer_name, u.phone as customer_phone, u.email as customer_email,
+             s.date, s.start_time, s.end_time,
+             COALESCE(t.name, t.facility_type, 'Sports Turf') as turf_name
+      FROM bookings b
+      JOIN users u ON b.user_id = u.id
+      JOIN slots s ON b.slot_id = s.id
+      JOIN turfs t ON s.turf_id = t.id
+      WHERE b.id = $1
+    `, [id]);
+
+    if (existingRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+
+    const existing = existingRes.rows[0];
+    if (existing.status === 'cancelled') {
+      return res.json({ success: true, message: 'Booking is already cancelled', booking: existing });
+    }
 
     // Update status to 'cancelled' and payment_status to 'refunded' if it was paid
     const result = await pool.query(
@@ -704,10 +727,6 @@ router.patch('/:id/cancel', authMiddleware, async (req, res) => {
        WHERE id = $1 RETURNING *`,
       [id]
     );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Booking not found' });
-    }
 
     // Invalidate caches
     await cache.delPattern('bookings:*');
@@ -724,10 +743,45 @@ router.patch('/:id/cancel', authMiddleware, async (req, res) => {
       console.error('[LOYALTY ROLLBACK ERROR on cancel]', loyaltyErr.message);
     }
 
+    // Notify customer via WhatsApp & Email automatically
+    const slotDateStr = typeof existing.date === 'string'
+      ? existing.date.substring(0, 10)
+      : new Date(existing.date).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const slotTimeLabel = `${formatTime12h(existing.start_time)} – ${formatTime12h(existing.end_time)}`;
+    const updatedBooking = result.rows[0];
+
+    if (existing.customer_phone) {
+      whatsappService.sendBookingCancellationNotice({
+        phone: existing.customer_phone,
+        bookingId: existing.id,
+        customerName: existing.customer_name,
+        turfName: existing.turf_name,
+        date: slotDateStr,
+        slotTime: slotTimeLabel,
+        paidAmount: existing.paid_amount,
+        paymentStatus: updatedBooking.payment_status,
+        reason,
+      }).catch(err => console.error('[CANCEL WHATSAPP NOTICE ERROR]', err.message));
+    }
+
+    if (existing.customer_email && existing.customer_email.includes('@')) {
+      mailer.sendBookingCancelled({
+        email: existing.customer_email.trim(),
+        name: existing.customer_name,
+        bookingId: existing.id.substring(0, 8).toUpperCase(),
+        turfName: existing.turf_name,
+        date: slotDateStr,
+        slotTime: slotTimeLabel,
+        paidAmount: existing.paid_amount,
+        paymentStatus: updatedBooking.payment_status,
+        reason,
+      }).catch(err => console.error('[CANCEL EMAIL NOTICE ERROR]', err.message));
+    }
+
     // Broadcast websocket event
     req.app.get('io').emit('booking_updated');
 
-    res.json({ success: true, message: 'Booking cancelled successfully', booking: result.rows[0] });
+    res.json({ success: true, message: 'Booking cancelled successfully', booking: updatedBooking });
   } catch (err) {
     console.error('[CANCEL BOOKING ERROR]', err);
     res.status(500).json({ error: 'Server error during cancellation' });

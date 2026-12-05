@@ -203,6 +203,47 @@ async function sendBookingRejected({ email, name, bookingId, turfName, date, rea
 }
 
 /**
+ * Send Booking Cancelled Notice
+ */
+async function sendBookingCancelled({ email, name, bookingId, turfName, date, slotTime, paidAmount = 0, paymentStatus = 'pending', reason = '' }) {
+  const paidNum = Number(paidAmount) || 0;
+  const isRefundable = paidNum > 0 || paymentStatus === 'refunded' || paymentStatus === 'paid';
+  const refundText = isRefundable
+    ? `Refund of ₹${paidNum} has been marked for processing.`
+    : 'No advance payment was collected for this booking.';
+
+  const subject = `Booking Cancelled - #${bookingId} | SHRI TRIMURTI FITNESS CLUB`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #ef4444; border-radius: 16px; background-color: #09090b; color: #f4f4f5;">
+      <h2 style="color: #ef4444; margin-top: 0; font-size: 22px;">Booking Cancelled</h2>
+      <p style="color: #d4d4f8; font-size: 14px;">Namaskar <strong>${name}</strong>, your booking <strong>#${bookingId}</strong> has been cancelled by the arena desk.</p>
+
+      <div style="background-color: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 16px; margin: 20px 0;">
+        <p style="margin: 6px 0; font-size: 14px;"><strong>Facility:</strong> ${turfName || 'Sports Turf'}</p>
+        <p style="margin: 6px 0; font-size: 14px;"><strong>Date:</strong> ${date}</p>
+        ${slotTime ? `<p style="margin: 6px 0; font-size: 14px;"><strong>Slot Time:</strong> ${slotTime}</p>` : ''}
+        <p style="margin: 6px 0; color: #fbbf24; font-size: 14px;"><strong>Payment / Refund:</strong> ${refundText}</p>
+        ${reason && String(reason).trim() ? `<p style="margin: 6px 0; color: #f87171; font-size: 14px;"><strong>Reason:</strong> ${String(reason).trim()}</p>` : ''}
+      </div>
+
+      <p style="color: #a1a1aa; font-size: 13px;">For rebooking or refund queries, please call us at <strong>+91 9595153006</strong> or book another slot at <a href="https://shritrimurtifitnessclub.in/book" style="color: #39FF14;">shritrimurtifitnessclub.in/book</a>.</p>
+
+      <hr style="border: 0; border-top: 1px solid #27272a; margin: 20px 0;" />
+      <p style="color: #71717a; font-size: 11px; text-align: center; margin: 0;">
+        SHRI TRIMURTI FITNESS CLUB &bull; Koparde, Kolhapur, Maharashtra
+      </p>
+    </div>
+  `;
+
+  return sendEmail({
+    to: email,
+    subject,
+    html,
+    text: `Booking #${bookingId} for ${turfName || 'Sports Turf'} on ${date} (${slotTime || ''}) has been cancelled. ${refundText}`,
+  });
+}
+
+/**
  * Send OTP verification code for tournament registration
  */
 async function sendTournamentOTP({ email, name, otp, tournamentName }) {
@@ -356,6 +397,7 @@ module.exports = {
   sendBookingReceived,
   sendBookingConfirmed,
   sendBookingRejected,
+  sendBookingCancelled,
   sendTournamentOTP,
   sendTournamentRegistrationReceived,
   sendTournamentRegistrationConfirmed,

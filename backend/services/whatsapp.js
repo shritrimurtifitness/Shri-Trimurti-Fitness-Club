@@ -741,6 +741,74 @@ async function markMessageAsRead(messageId) {
   }
 }
 
+/**
+ * Sends a booking cancellation notification to the customer via WhatsApp:
+ * 1. Tries approved Meta Utility template 'turf_booking_cancelled' (24/7 delivery outside 24h window)
+ * 2. Falls back to plain text message if template is still pending approval or fails
+ */
+async function sendBookingCancellationNotice({
+  phone,
+  bookingId,
+  customerName,
+  turfName,
+  date,
+  slotTime,
+  paidAmount = 0,
+  paymentStatus = 'pending',
+  reason = '',
+}) {
+  const cleanBookingCode = bookingId ? String(bookingId).slice(0, 8).toUpperCase() : 'CANCELLED';
+  const paidNum = Number(paidAmount) || 0;
+  const isRefundable = paidNum > 0 || paymentStatus === 'refunded' || paymentStatus === 'paid';
+
+  let noteLine = isRefundable
+    ? `Refund of ₹${paidNum} has been marked for processing.`
+    : 'No advance payment was collected for this booking.';
+  if (reason && String(reason).trim()) {
+    noteLine += ` Reason: ${String(reason).trim()}`;
+  }
+
+  let templateResult = null;
+  try {
+    console.log(`[WHATSAPP CANCELLATION] Sending turf_booking_cancelled template to ${phone}`);
+    templateResult = await sendWhatsAppMessage({
+      phone,
+      template_name: 'turf_booking_cancelled',
+      params: [
+        customerName || 'Player',
+        cleanBookingCode,
+        turfName || 'Sports Turf',
+        date || '',
+        slotTime || '',
+        noteLine,
+      ],
+    });
+  } catch (tplErr) {
+    console.warn('[WHATSAPP CANCELLATION TEMPLATE ERROR]', tplErr.message);
+  }
+
+  if (templateResult && templateResult.success) {
+    return templateResult;
+  }
+
+  const fallbackMsg =
+`❌ *BOOKING CANCELLED — SHRI TRIMURTI FITNESS CLUB*
+
+Namaskar *${customerName || 'Player'}*! Your booking *#${cleanBookingCode}* has been cancelled by the arena desk.
+
+🏟️ *Facility:* ${turfName || 'Sports Turf'}
+📅 *Date:* ${date}
+⏰ *Slot:* ${slotTime}
+💳 *Status:* ${noteLine}
+
+For rebooking or refund queries, please call +91 9595153006 or visit https://shritrimurtifitnessclub.in/book`;
+
+  return sendTextMessage({
+    to: phone,
+    text: fallbackMsg,
+  });
+}
+
 module.exports = {
   normalizePhone,
   sendTextMessage,
@@ -750,6 +818,7 @@ module.exports = {
   sendWhatsAppMessage,
   sendBookingSubmittedReceipt,
   sendBookingConfirmationTicket,
+  sendBookingCancellationNotice,
   sendAuthOtpMessage,
   sendMissedCallNotification,
   markMessageAsRead,
