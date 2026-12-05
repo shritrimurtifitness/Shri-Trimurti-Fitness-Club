@@ -189,16 +189,29 @@ See you on the pitch! 🏆`;
           return;
         }
 
-        const isFootball = /football|soccer/i.test(turfName) || /football|soccer/i.test(booking.facility_type || '');
-        const sportTerm = isFootball ? 'turf' : 'pitch';
-        const surveyMsg =
+        let sent = false;
+        try {
+          console.log(`[NOTIFICATION] Sending match_feedback template directly to ${phone} for booking ${bookingId}`);
+          const tplRes = await sendWhatsAppMessage({
+            phone,
+            template_name: 'match_feedback',
+            params: [customerName],
+          });
+          if (tplRes && tplRes.success) sent = true;
+        } catch (tplErr) {
+          console.warn('[MATCH FEEDBACK TEMPLATE FAILED, TRYING INTERACTIVE]', tplErr.message);
+        }
+
+        // Fallback to interactive buttons only if template dispatch failed
+        if (!sent) {
+          const isFootball = /football|soccer/i.test(turfName) || /football|soccer/i.test(booking.facility_type || '');
+          const sportTerm = isFootball ? 'turf' : 'pitch';
+          const surveyMsg =
 `Hope your squad had a blast today at *Shri Trimurti Fitness Club*! 🏆🔥
 
 How was your ${sportTerm} condition and match experience?`;
 
-        let sent = false;
-        try {
-          const res = await sendInteractiveButtons({
+          await sendInteractiveButtons({
             to: phone,
             headerText: '🏆 Matchday Experience',
             bodyText: surveyMsg,
@@ -207,19 +220,6 @@ How was your ${sportTerm} condition and match experience?`;
               { id: `BTN_FEEDBACK_5STAR_${bookingId}`, title: '⭐ Loved it!' },
               { id: `BTN_FEEDBACK_IMPROVE_${bookingId}`, title: '💬 Give Feedback' },
             ],
-          });
-          if (res && res.success) sent = true;
-        } catch (interactiveErr) {
-          console.warn('[INTERACTIVE FEEDBACK FAILED, TRYING TEMPLATE]', interactiveErr.message);
-        }
-
-        // If outside 24h window, fall back to official Meta Utility template
-        if (!sent) {
-          console.log(`[NOTIFICATION FALLBACK] Sending match_feedback template to ${phone}`);
-          await sendWhatsAppMessage({
-            phone,
-            template_name: 'match_feedback',
-            params: [customerName],
           });
         }
 
