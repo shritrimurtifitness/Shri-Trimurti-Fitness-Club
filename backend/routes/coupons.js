@@ -98,8 +98,8 @@ router.get('/public-offers', async (req, res) => {
  */
 router.post('/validate', async (req, res) => {
   try {
-    const { code, phone, amount } = req.body;
-    const result = await couponService.validateCouponCode({ code, phone, amount });
+    const { code, phone, amount, slot_count } = req.body;
+    const result = await couponService.validateCouponCode({ code, phone, amount, slotCount: slot_count });
     if (!result.valid) {
       return res.status(result.status || 400).json({ error: result.error });
     }

@@ -811,6 +811,7 @@ export default function AdminSlots() {
                 <AdminCouponField
                   phone={custPhone}
                   slotPrice={bookTargetSlot.price}
+                  slotCount={Math.max(1, Math.floor((bookTargetSlot.duration_minutes || 60) / 60))}
                   appliedCoupon={appliedCoupon}
                   onApply={(c) => {
                     setAppliedCoupon(c);

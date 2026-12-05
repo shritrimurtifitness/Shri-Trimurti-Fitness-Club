@@ -324,6 +324,8 @@ export default function BookingPage() {
           return {
             time,
             price: Number(opt.price),
+            regularPrice: Number(opt.regular_price || opt.price),
+            multiHourDiscount: Number(opt.multi_hour_discount || 0),
             slots: [virtualSlot],
             availableSlots: [virtualSlot],
             isAvailable: true,
@@ -657,10 +659,12 @@ export default function BookingPage() {
 
     setIsApplyingCoupon(true);
     try {
+      const slotCount = Math.max(1, Math.floor(durationMins / 60));
       const res = await api.post('/coupons/validate', {
         code,
         phone: cleanPhone,
         amount: basePrice,
+        slot_count: slotCount,
       });
 
       if (res.data?.valid) {
@@ -1053,7 +1057,15 @@ export default function BookingPage() {
                         <span className={`text-sm font-semibold ${group.isAvailable ? "text-foreground" : group.isTournamentBlocked ? "text-amber-200" : "text-muted-foreground"}`}>{group.time.split(' – ')[0]}</span>
                       </div>
                       <p className="text-xs text-muted-foreground">{group.time}</p>
-                      <p className={`text-sm font-bold mt-1 ${group.isAvailable ? "text-primary" : group.isTournamentBlocked ? "text-amber-400" : "text-muted-foreground"}`}>₹{group.price}</p>
+                      <div className="flex items-baseline gap-1.5 mt-1">
+                        <p className={`text-sm font-bold ${group.isAvailable ? "text-primary" : group.isTournamentBlocked ? "text-amber-400" : "text-muted-foreground"}`}>₹{group.price}</p>
+                        {group.multiHourDiscount > 0 && group.isAvailable && (
+                          <span className="text-[10px] text-emerald-400 font-semibold">
+                            <span className="line-through text-muted-foreground/70 mr-1">₹{group.regularPrice}</span>
+                            -₹{group.multiHourDiscount}
+                          </span>
+                        )}
+                      </div>
                       {group.isAvailable ? (
                         <p className="text-[10px] text-primary/80 mt-1 font-medium">
                           {group.availableSlots.length} {facilityData?.pricing_model === "slot" ? "turf" : "table"}s available
@@ -1591,7 +1603,21 @@ export default function BookingPage() {
                       <div className="flex justify-between"><span className="text-muted-foreground">Sport:</span><span className="font-bold text-foreground">{facilityName}</span></div>
                       <div className="flex justify-between"><span className="text-muted-foreground">Date & Time:</span><span className="font-bold text-foreground">{format(selectedDate, "EEE, dd MMM")} &bull; {selectedSlotGroup?.time}</span></div>
                       <div className="flex justify-between"><span className="text-muted-foreground">Player:</span><span className="font-bold text-foreground">{name} ({phone})</span></div>
-                      <div className="flex justify-between"><span className="text-muted-foreground">Slot Base Price:</span><span className="font-medium text-foreground">₹{basePrice}</span></div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Slot Base Price:</span>
+                        <span className="font-medium text-foreground">
+                          {selectedSlotGroup?.multiHourDiscount > 0 && (
+                            <span className="line-through text-muted-foreground mr-1.5">₹{selectedSlotGroup.regularPrice}</span>
+                          )}
+                          ₹{basePrice}
+                        </span>
+                      </div>
+                      {selectedSlotGroup?.multiHourDiscount > 0 && (
+                        <div className="flex justify-between text-emerald-400 font-semibold">
+                          <span>Multi-Hour Discount:</span>
+                          <span>-₹{selectedSlotGroup.multiHourDiscount}</span>
+                        </div>
+                      )}
                       {couponDiscount > 0 && (
                         <div className="flex justify-between text-emerald-400 font-bold">
                           <span className="flex items-center gap-1"><Tag className="w-3 h-3" /> Offer Discount ({appliedCoupon?.code}):</span>

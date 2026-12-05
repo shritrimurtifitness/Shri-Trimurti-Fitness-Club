@@ -105,7 +105,7 @@ async function getAvailableOffersForPhone({ phone, amount = 0 }) {
  * Returns { valid: true, coupon, discount_amount, final_payable } on success,
  * or { valid: false, status, error } on failure.
  */
-async function validateCouponCode({ code, phone, amount }) {
+async function validateCouponCode({ code, phone, amount, slotCount = 1 }) {
   if (!code || !String(code).trim()) {
     return { valid: false, status: 400, error: 'Please enter a coupon code' };
   }
@@ -201,14 +201,18 @@ async function validateCouponCode({ code, phone, amount }) {
     return { valid: false, status: 400, error: `Minimum booking amount of ₹${minAmount} required to use this coupon` };
   }
 
-  // Calculate discount amount
+  // Calculate discount amount (all public coupons scale per full slot)
+  const isPublicCoupon = !coupon.is_private;
+  const effectiveMultiplier = isPublicCoupon ? Math.max(1, Math.floor(Number(slotCount) || 1)) : 1;
+
   let discount = 0;
   if (coupon.discount_type === 'flat') {
-    discount = Number(coupon.discount_value);
+    discount = Number(coupon.discount_value) * effectiveMultiplier;
   } else if (coupon.discount_type === 'percent') {
     discount = (bookingAmount * Number(coupon.discount_value)) / 100;
-    if (coupon.max_discount && discount > Number(coupon.max_discount)) {
-      discount = Number(coupon.max_discount);
+    const maxCap = coupon.max_discount ? Number(coupon.max_discount) * effectiveMultiplier : null;
+    if (maxCap && discount > maxCap) {
+      discount = maxCap;
     }
   }
 
@@ -230,6 +234,7 @@ async function validateCouponCode({ code, phone, amount }) {
       is_private: Boolean(coupon.is_private),
       is_first_booking_only: Boolean(coupon.is_first_booking_only),
     },
+    slot_count: effectiveMultiplier,
     original_amount: bookingAmount,
     discount_amount: discount,
     final_payable: finalPayable,

@@ -27,6 +27,7 @@ const {
   findOrCreateBookableSlot,
   calculateRangePrice,
   hasOverlappingBooking,
+  hasAdjacentSameUserBooking,
   timeToMinutes,
   minutesToTimeStr,
 } = require('../utils/slotOverlap');
@@ -1096,7 +1097,22 @@ async function initiateSlotBooking({ from, slotId, userName = '' }) {
       }
     }
 
-    const price = Number(slot.price) || 800;
+    let price = Number(slot.price) || 800;
+    const slotDurationMins = Math.max(60, timeToMinutes(slot.end_time) - timeToMinutes(slot.start_time));
+    const slotCount = Math.max(1, Math.floor(slotDurationMins / 60));
+
+    const hasAdjacent = await hasAdjacentSameUserBooking(pool, {
+      customerPhone: from,
+      turfId: slot.turf_id,
+      physicalResourceId: slot.physical_resource_id,
+      date: slotDateStr,
+      startTime: slot.start_time,
+      endTime: slot.end_time,
+      tableNumber: 1,
+    });
+    if (hasAdjacent && slotDurationMins >= 60) {
+      price = Math.max(300, price - 100);
+    }
     const baseTurf = slot.turf_name || (slot.facility_type === 'football' ? 'Football' : 'Cricket');
     const turfName = baseTurf.toLowerCase().includes('turf') ? baseTurf : `${baseTurf} Turf`;
     const timeStr = `${formatTime12h(slot.start_time)} - ${formatTime12h(slot.end_time)}`;
@@ -1146,6 +1162,8 @@ async function initiateSlotBooking({ from, slotId, userName = '' }) {
       timeStr,
       price,
       originalPrice: price,
+      slotCount,
+      durationMinutes: slotDurationMins,
       couponCode: null,
       couponDiscount: 0,
       couponId: null,
@@ -2054,6 +2072,7 @@ Amount due is now *₹${revertedPrice}*.${coinsDiscount > 0 ? `\n(Trimurti Coins
           code: couponToTry,
           phone: from,
           amount: basePrice,
+          slotCount: activeSession.slotCount || 1,
         });
 
         if (valResult.valid) {

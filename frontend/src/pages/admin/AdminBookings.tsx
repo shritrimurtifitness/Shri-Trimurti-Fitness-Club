@@ -91,6 +91,8 @@ export default function AdminBookings() {
               start_time: o.start_time,
               end_time: o.end_time,
               price: o.price,
+              regular_price: o.regular_price,
+              multi_hour_discount: o.multi_hour_discount || 0,
               facility_name: flexRes.data.facility_name,
               customRange: {
                 turf_id: flexRes.data.turf_id,
@@ -932,7 +934,7 @@ export default function AdminBookings() {
                   <option value="">Select a slot...</option>
                   {bSlots.map(s => (
                     <option key={s.id} value={s.id}>
-                      {formatTime12Hour(s.start_time)} - {formatTime12Hour(s.end_time)} {s.facility_name ? `(${s.facility_name})` : ''} {s.price ? `• ₹${s.price}` : ''}
+                      {formatTime12Hour(s.start_time)} - {formatTime12Hour(s.end_time)} {s.facility_name ? `(${s.facility_name})` : ''} {s.price ? `• ₹${s.price}` : ''}{s.multi_hour_discount > 0 ? ` (₹${s.multi_hour_discount} multi-hr off)` : ''}
                     </option>
                   ))}
                 </select>
@@ -943,6 +945,7 @@ export default function AdminBookings() {
                 <AdminCouponField
                   phone={bPhone}
                   slotPrice={selectedSlotPrice}
+                  slotCount={Math.max(1, Math.floor(bDuration / 60))}
                   appliedCoupon={bAppliedCoupon}
                   onApply={(c) => {
                     setBAppliedCoupon(c);

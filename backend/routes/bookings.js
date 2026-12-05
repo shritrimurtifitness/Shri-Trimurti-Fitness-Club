@@ -13,7 +13,7 @@ const loyaltyService = require('../services/loyaltyService');
 const couponService = require('../services/couponService');
 const { normalizeTo10Digits, formatTime12h, getAdminNotificationPhones } = require('../utils/phone');
 const { getActiveBookingBlockForDate, formatBlockErrorMessage } = require('../utils/bookingWindow');
-const { findOrCreateBookableSlot } = require('../utils/slotOverlap');
+const { findOrCreateBookableSlot, timeToMinutes, hasAdjacentSameUserBooking } = require('../utils/slotOverlap');
 
 router.post('/', bookingLimiter, async (req, res) => {
   try {
@@ -188,7 +188,23 @@ router.post('/', bookingLimiter, async (req, res) => {
       userId = userResult.rows[0].id;
     }
 
-    const totalAmount = Number(slot.price) || 800;
+    let totalAmount = Number(slot.price) || 800;
+    const slotDurationMins = Math.max(60, timeToMinutes(slot.end_time) - timeToMinutes(slot.start_time));
+    const slotCount = Math.max(1, Math.floor(slotDurationMins / 60));
+
+    // Continuous back-to-back extension discount (₹100 off if same user already has an adjacent active booking)
+    const hasAdjacent = await hasAdjacentSameUserBooking(pool, {
+      userId,
+      customerPhone: phone10,
+      turfId: slot.turf_id,
+      date: slotDateStr,
+      startTime: slot.start_time,
+      endTime: slot.end_time,
+      tableNumber: slot.table_number || 1,
+    });
+    if (hasAdjacent && slotDurationMins >= 60) {
+      totalAmount = Math.max(0, totalAmount - 100);
+    }
 
     // Validate optional coupon code (Admin manual booking or API booking)
     let appliedCoupon = null;
@@ -198,6 +214,7 @@ router.post('/', bookingLimiter, async (req, res) => {
         code: coupon_code,
         phone: phone10,
         amount: totalAmount,
+        slotCount,
       });
       if (!couponValidation.valid) {
         return res.status(400).json({ error: couponValidation.error || 'Invalid coupon code' });
@@ -1189,13 +1206,39 @@ router.post('/submit-upi', bookingLimiter, async (req, res) => {
 
     const createdBookings = [];
     let grandTotal = 0;
+    let totalDurationMins = 0;
     const slotTimes = [];
     const firstSlot = slotsQuery.rows[0];
 
     for (const slot of slotsQuery.rows) {
       const price = Number(slot.price) || 800;
       grandTotal += price;
+      const dur = Math.max(60, timeToMinutes(slot.end_time) - timeToMinutes(slot.start_time));
+      totalDurationMins += dur;
       slotTimes.push(`${slot.start_time.substring(0, 5)} - ${slot.end_time.substring(0, 5)}`);
+    }
+
+    const slotCount = Math.max(1, Math.floor(totalDurationMins / 60));
+
+    // Check if user already has an adjacent continuous booking on the same date & facility
+    if (firstSlot) {
+      const firstDateStr = typeof firstSlot.date === 'string'
+        ? firstSlot.date.substring(0, 10)
+        : new Date(firstSlot.date).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      const lastSlot = slotsQuery.rows[slotsQuery.rows.length - 1];
+      const hasAdjacent = await hasAdjacentSameUserBooking(pool, {
+        userId,
+        customerPhone: phone10,
+        turfId: firstSlot.turf_id,
+        physicalResourceId: firstSlot.physical_resource_id || null,
+        date: firstDateStr,
+        startTime: firstSlot.start_time,
+        endTime: lastSlot.end_time,
+        tableNumber: firstSlot.table_number || 1,
+      });
+      if (hasAdjacent && totalDurationMins >= 60) {
+        grandTotal = Math.max(300, grandTotal - 100);
+      }
     }
 
     // Process coupon validation & discount calculation using unified couponService
@@ -1207,6 +1250,7 @@ router.post('/submit-upi', bookingLimiter, async (req, res) => {
         code: coupon_code,
         phone: phone10,
         amount: grandTotal,
+        slotCount,
       });
 
       if (couponValidation.valid) {

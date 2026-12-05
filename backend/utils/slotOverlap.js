@@ -30,12 +30,22 @@ function normalizeTimeStr(timeStr) {
 
 /**
  * Calculates pro-rata price in 30-minute increments across Day (<18:00) and Night (>=18:00)
- * as well as Weekday vs Weekend rates for a turf.
+ * as well as Weekday vs Weekend rates for a turf, plus continuous multi-hour discount
+ * (₹100 off per full extra hour beyond the first 60 minutes).
  */
-function calculateRangePrice(turf, dateStr, startTimeStr, endTimeStr) {
+function calculateRangePriceBreakdown(turf, dateStr, startTimeStr, endTimeStr) {
   const startMin = timeToMinutes(startTimeStr);
   const endMin = timeToMinutes(endTimeStr);
-  if (endMin <= startMin) return Math.round(Number(turf.weekday_day_price || 700));
+  if (endMin <= startMin) {
+    const fallback = Math.round(Number(turf.weekday_day_price || 700));
+    return {
+      regularPrice: fallback,
+      multiHourDiscount: 0,
+      finalPrice: fallback,
+      durationMinutes: 60,
+      slotCount: 1,
+    };
+  }
 
   const [y, m, d] = String(dateStr).substring(0, 10).split('-').map(Number);
   const dayOfWeek = new Date(y, m - 1, d).getDay();
@@ -52,7 +62,27 @@ function calculateRangePrice(turf, dateStr, startTimeStr, endTimeStr) {
     total += hourlyRate * fractionOfHour;
   }
 
-  return Math.round(total);
+  const regularPrice = Math.round(total);
+  const durationMinutes = endMin - startMin;
+  const slotCount = Math.max(1, Math.floor(durationMinutes / 60));
+  const extraFullHours = Math.floor(Math.max(0, durationMinutes - 60) / 60);
+  const multiHourDiscount = extraFullHours * 100;
+  const finalPrice = Math.max(0, regularPrice - multiHourDiscount);
+
+  return {
+    regularPrice,
+    multiHourDiscount,
+    finalPrice,
+    durationMinutes,
+    slotCount,
+  };
+}
+
+/**
+ * Calculates final range price including continuous full extra-hour discount.
+ */
+function calculateRangePrice(turf, dateStr, startTimeStr, endTimeStr) {
+  return calculateRangePriceBreakdown(turf, dateStr, startTimeStr, endTimeStr).finalPrice;
 }
 
 /**
@@ -84,6 +114,59 @@ async function hasOverlappingBooking(db, { turfId, physicalResourceId, date, sta
     physicalResourceId || null,
   ]);
   return res.rows[0] || null;
+}
+
+/**
+ * Checks if the same user (by userId or normalized 10-digit phone) already has an active
+ * adjacent back-to-back booking on the same date & facility/shared resource
+ * (ending right when [startTime, endTime] begins, or starting right when it ends).
+ */
+async function hasAdjacentSameUserBooking(db, {
+  userId = null,
+  customerPhone = null,
+  turfId,
+  physicalResourceId = null,
+  date,
+  startTime,
+  endTime,
+  tableNumber = 1,
+}) {
+  const cleanPhone = customerPhone ? String(customerPhone).replace(/\D/g, '').slice(-10) : '';
+  if (!userId && (!cleanPhone || cleanPhone.length !== 10)) {
+    return false;
+  }
+
+  const q = `
+    SELECT b.id
+    FROM bookings b
+    JOIN slots s_check ON b.slot_id = s_check.id
+    JOIN turfs t_check ON s_check.turf_id = t_check.id
+    JOIN users u ON b.user_id = u.id
+    WHERE b.status NOT IN ('cancelled', 'rejected')
+      AND s_check.date = $1::date
+      AND (s_check.end_time = $2::time OR s_check.start_time = $3::time)
+      AND (
+        (s_check.turf_id = $4 AND COALESCE(s_check.table_number, 1) = $5)
+        OR ($6::int IS NOT NULL AND t_check.physical_resource_id = $6::int)
+      )
+      AND (
+        ($7::uuid IS NOT NULL AND b.user_id = $7::uuid)
+        OR ($8 <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(u.phone, ''), '[^0-9]', '', 'g'), 10) = $8)
+      )
+    LIMIT 1
+  `;
+
+  const res = await db.query(q, [
+    date,
+    normalizeTimeStr(startTime),
+    normalizeTimeStr(endTime),
+    turfId,
+    Number(tableNumber) || 1,
+    physicalResourceId || null,
+    userId || null,
+    cleanPhone,
+  ]);
+  return res.rows.length > 0;
 }
 
 /**
@@ -221,6 +304,11 @@ async function findOrCreateBookableSlot(db, {
     if (!slot.is_available) {
       return { error: 'This time slot has been blocked by admin', status: 400 };
     }
+    const freshPrice = calculateRangePrice(turf, date, normStart, normEnd);
+    if (Number(slot.price) !== freshPrice) {
+      await client.query('UPDATE slots SET price = $1 WHERE id = $2', [freshPrice, slot.id]);
+      slot.price = freshPrice;
+    }
     return { slot, turf };
   }
 
@@ -342,12 +430,15 @@ async function getFlexibleStartOptions({
 
     const startTime = minutesToTimeStr(start);
     const endTime = minutesToTimeStr(end);
-    const price = calculateRangePrice(turf, date, startTime, endTime);
+    const breakdown = calculateRangePriceBreakdown(turf, date, startTime, endTime);
 
     options.push({
       start_time: startTime,
       end_time: endTime,
-      price,
+      price: breakdown.finalPrice,
+      regular_price: breakdown.regularPrice,
+      multi_hour_discount: breakdown.multiHourDiscount,
+      slot_count: breakdown.slotCount,
       is_half_hour: (start % 60) !== 0,
       duration_minutes: dur,
     });
@@ -361,7 +452,9 @@ module.exports = {
   minutesToTimeStr,
   normalizeTimeStr,
   calculateRangePrice,
+  calculateRangePriceBreakdown,
   hasOverlappingBooking,
+  hasAdjacentSameUserBooking,
   findOverlappingTournament,
   findOrCreateBookableSlot,
   getFlexibleStartOptions,

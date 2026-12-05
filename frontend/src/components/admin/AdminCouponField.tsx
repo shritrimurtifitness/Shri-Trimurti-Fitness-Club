@@ -24,6 +24,7 @@ interface PublicOffer {
 interface AdminCouponFieldProps {
   phone: string;
   slotPrice: number;
+  slotCount?: number;
   appliedCoupon: AppliedAdminCoupon | null;
   onApply: (coupon: AppliedAdminCoupon | null) => void;
 }
@@ -31,6 +32,7 @@ interface AdminCouponFieldProps {
 export default function AdminCouponField({
   phone,
   slotPrice,
+  slotCount = 1,
   appliedCoupon,
   onApply,
 }: AdminCouponFieldProps) {
@@ -79,6 +81,7 @@ export default function AdminCouponField({
         code: trimmed,
         phone: phone.trim(),
         amount: slotPrice,
+        slot_count: slotCount,
       });
       if (res.data?.valid) {
         onApply({
@@ -164,9 +167,12 @@ export default function AdminCouponField({
               <div className="flex flex-wrap gap-1.5">
                 {publicOffers.map((offer) => {
                   const meetsMin = slotPrice >= (offer.min_booking_amount || 0);
+                  const mult = Math.max(1, Math.floor(slotCount || 1));
                   const discountLabel = offer.discount_type === "percent"
                     ? `${offer.discount_value}% OFF`
-                    : `₹${offer.discount_value} OFF`;
+                    : mult > 1
+                      ? `₹${offer.discount_value * mult} OFF (₹${offer.discount_value}×${mult})`
+                      : `₹${offer.discount_value} OFF`;
                   return (
                     <button
                       key={offer.id}
