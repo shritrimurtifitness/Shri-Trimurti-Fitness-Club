@@ -12,6 +12,7 @@ import { formatTime12Hour } from "@/lib/utils";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { useSocket } from "@/hooks/useSocket";
+import AdminCouponField, { type AppliedAdminCoupon } from "@/components/admin/AdminCouponField";
 
 export default function AdminSlots() {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
@@ -31,6 +32,7 @@ export default function AdminSlots() {
   const [custPhone, setCustPhone] = useState("");
   const [advancePaid, setAdvancePaid] = useState<number>(0);
   const [bookPayMode, setBookPayMode] = useState<"pay_at_turf" | "cash" | "upi">("pay_at_turf");
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedAdminCoupon | null>(null);
   const [submittingBooking, setSubmittingBooking] = useState(false);
 
 
@@ -192,6 +194,7 @@ export default function AdminSlots() {
     setCustPhone("");
     setAdvancePaid(0);
     setBookPayMode("pay_at_turf");
+    setAppliedCoupon(null);
     setBookModalOpen(true);
   };
 
@@ -210,9 +213,11 @@ export default function AdminSlots() {
         slot_id: bookTargetSlot.id,
         paid_amount: Number(advancePaid) || 0,
         is_manual: true,
-        payment_method: bookPayMode
+        payment_method: bookPayMode,
+        ...(appliedCoupon ? { coupon_code: appliedCoupon.code } : {})
       });
       toast.success(`Slot successfully booked for ${custName}!`);
+      setAppliedCoupon(null);
       setBookModalOpen(false);
       fetchSlots(selectedDate);
     } catch (err: any) {
@@ -635,8 +640,19 @@ export default function AdminSlots() {
                   </span>
                 </div>
                 <div className="flex justify-between items-center border-t border-primary/10 pt-2">
-                  <span className="text-muted-foreground font-semibold">Total Slot Price:</span>
-                  <span className="text-sm font-black text-foreground">₹{bookTargetSlot.price}</span>
+                  <span className="text-muted-foreground font-semibold">
+                    {appliedCoupon ? "Discounted Total:" : "Total Slot Price:"}
+                  </span>
+                  <div className="text-right">
+                    {appliedCoupon && (
+                      <span className="text-xs line-through text-muted-foreground mr-2">
+                        ₹{bookTargetSlot.price}
+                      </span>
+                    )}
+                    <span className="text-sm font-black text-foreground">
+                      ₹{Math.max(0, bookTargetSlot.price - (appliedCoupon?.discountAmount || 0))}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -676,6 +692,21 @@ export default function AdminSlots() {
                   </div>
                 </div>
 
+                <AdminCouponField
+                  phone={custPhone}
+                  slotPrice={bookTargetSlot.price}
+                  appliedCoupon={appliedCoupon}
+                  onApply={(c) => {
+                    setAppliedCoupon(c);
+                    const finalP = Math.max(0, bookTargetSlot.price - (c?.discountAmount || 0));
+                    if (bookPayMode !== "pay_at_turf") {
+                      setAdvancePaid(finalP);
+                    } else if (advancePaid > finalP) {
+                      setAdvancePaid(finalP);
+                    }
+                  }}
+                />
+
                 <div className="space-y-1">
                   <Label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
                     Advance Amount Paid (₹)
@@ -685,20 +716,25 @@ export default function AdminSlots() {
                     <Input
                       type="number"
                       min={0}
-                      max={bookTargetSlot.price}
+                      max={Math.max(0, bookTargetSlot.price - (appliedCoupon?.discountAmount || 0))}
                       value={advancePaid}
                       onChange={(e) => setAdvancePaid(Number(e.target.value))}
                       className="pl-9 bg-background font-bold text-sm"
                     />
                   </div>
                   <div className="flex justify-between text-[11px] text-muted-foreground pt-0.5">
-                    <span>Balance Due: <strong className="text-amber-500">₹{Math.max(0, bookTargetSlot.price - advancePaid)}</strong></span>
+                    <span>
+                      Balance Due:{" "}
+                      <strong className="text-amber-500">
+                        ₹{Math.max(0, Math.max(0, bookTargetSlot.price - (appliedCoupon?.discountAmount || 0)) - advancePaid)}
+                      </strong>
+                    </span>
                     <button
                       type="button"
-                      onClick={() => setAdvancePaid(bookTargetSlot.price)}
+                      onClick={() => setAdvancePaid(Math.max(0, bookTargetSlot.price - (appliedCoupon?.discountAmount || 0)))}
                       className="text-primary hover:underline font-semibold"
                     >
-                      Set Full (₹{bookTargetSlot.price})
+                      Set Full (₹{Math.max(0, bookTargetSlot.price - (appliedCoupon?.discountAmount || 0))})
                     </button>
                   </div>
                 </div>
@@ -727,7 +763,8 @@ export default function AdminSlots() {
                       type="button"
                       onClick={() => {
                         setBookPayMode("cash");
-                        if (advancePaid === 0) setAdvancePaid(bookTargetSlot.price);
+                        const finalP = Math.max(0, bookTargetSlot.price - (appliedCoupon?.discountAmount || 0));
+                        if (advancePaid === 0) setAdvancePaid(finalP);
                       }}
                       className={`flex flex-col items-center justify-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
                         bookPayMode === "cash"
@@ -742,7 +779,8 @@ export default function AdminSlots() {
                       type="button"
                       onClick={() => {
                         setBookPayMode("upi");
-                        if (advancePaid === 0) setAdvancePaid(bookTargetSlot.price);
+                        const finalP = Math.max(0, bookTargetSlot.price - (appliedCoupon?.discountAmount || 0));
+                        if (advancePaid === 0) setAdvancePaid(finalP);
                       }}
                       className={`flex flex-col items-center justify-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
                         bookPayMode === "upi"
@@ -758,7 +796,11 @@ export default function AdminSlots() {
                   {bookPayMode === "pay_at_turf" && (
                     <div className="flex items-center gap-2 p-2 mt-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-500 text-[11px] leading-tight">
                       <MapPin className="w-3.5 h-3.5 shrink-0" />
-                      <span>Customer will pay remaining <strong>₹{Math.max(0, bookTargetSlot.price - advancePaid)}</strong> at the arena desk before match start.</span>
+                      <span>
+                        Customer will pay remaining{" "}
+                        <strong>₹{Math.max(0, Math.max(0, bookTargetSlot.price - (appliedCoupon?.discountAmount || 0)) - advancePaid)}</strong>{" "}
+                        at the arena desk before match start.
+                      </span>
                     </div>
                   )}
                 </div>

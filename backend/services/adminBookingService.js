@@ -242,6 +242,8 @@ async function approveBookingById({ bookingId, io, adminIdentifier = 'admin' }) 
         slots: [slotTime],
         totalAmount: amount,
         utrNumber: b.utr_number,
+        couponCode: b.coupon_code || null,
+        discountAmount: Number(b.discount_amount || 0),
         qrToken: b.qr_token,
       }).catch(err => console.error('[WHATSAPP CONFIRM ERROR]', err.message));
     }

@@ -16,7 +16,7 @@ const { getActiveBookingBlockForDate, formatBlockErrorMessage } = require('../ut
 
 router.post('/', bookingLimiter, async (req, res) => {
   try {
-    const { name, phone, slot_id, paid_amount = 0, payment_method } = req.body;
+    const { name, phone, slot_id, paid_amount = 0, payment_method, coupon_code } = req.body;
     const is_manual = req.body.is_manual || req.body.isManual;
     if (!name || !phone || !slot_id) return res.status(400).json({ error: 'Name, phone, and slot_id required' });
 
@@ -155,19 +155,51 @@ router.post('/', bookingLimiter, async (req, res) => {
       userId = userResult.rows[0].id;
     }
 
-    const totalAmount = slot.price || 800;
+    const totalAmount = Number(slot.price) || 800;
+
+    // Validate optional coupon code (Admin manual booking or API booking)
+    let appliedCoupon = null;
+    let couponDiscount = 0;
+    if (coupon_code && typeof coupon_code === 'string' && coupon_code.trim()) {
+      const couponValidation = await couponService.validateCouponCode({
+        code: coupon_code,
+        phone: phone10,
+        amount: totalAmount,
+      });
+      if (!couponValidation.valid) {
+        return res.status(400).json({ error: couponValidation.error || 'Invalid coupon code' });
+      }
+      appliedCoupon = couponValidation.coupon;
+      couponDiscount = Number(couponValidation.discount_amount) || 0;
+    }
+
+    const finalTotal = Math.max(0, totalAmount - couponDiscount);
     const paidAmountNum = Number(paid_amount) || 0;
-    const remainingAmount = Math.max(0, totalAmount - paidAmountNum);
-    const paymentStatus = (paidAmountNum > 0 && remainingAmount === 0) ? 'paid' : 'pending';
+    const remainingAmount = Math.max(0, finalTotal - paidAmountNum);
+    const paymentStatus = (paidAmountNum >= finalTotal || (paidAmountNum > 0 && remainingAmount === 0)) ? 'paid' : 'pending';
     const bookingStatus = (paidAmountNum > 0 || is_manual) ? 'confirmed' : 'pending'; // Manual/Admin bookings are confirmed securely
     const effectivePaymentMode = payment_method || (paidAmountNum > 0 ? 'cash' : 'pay_at_turf');
 
     // Create booking
     const booking = await pool.query(
-      `INSERT INTO bookings (user_id, slot_id, status, payment_status, paid_amount, remaining_amount, is_manual, payment_mode) 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-      [userId, slot_id, bookingStatus, paymentStatus, paidAmountNum, remainingAmount, !!is_manual, effectivePaymentMode]
+      `INSERT INTO bookings (user_id, slot_id, status, payment_status, paid_amount, remaining_amount, is_manual, payment_mode, coupon_code, discount_amount) 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+      [
+        userId, slot_id, bookingStatus, paymentStatus, paidAmountNum, remainingAmount,
+        !!is_manual, effectivePaymentMode, appliedCoupon ? appliedCoupon.code : null, couponDiscount
+      ]
     );
+
+    // Record coupon redemption if applied
+    if (appliedCoupon && phone10) {
+      await couponService.recordRedemptionInTransaction(pool, {
+        couponId: appliedCoupon.id,
+        bookingId: booking.rows[0].id,
+        phone: phone10,
+        discountAmount: couponDiscount,
+        finalPaidAmount: finalTotal,
+      });
+    }
 
     // Create payment record ONLY if paid_amount > 0 (Manual/Admin flow)
     if (paidAmountNum > 0) {
@@ -204,10 +236,12 @@ router.post('/', bookingLimiter, async (req, res) => {
         turfName: slot.turf_name || 'Arena Turf',
         date: slotDateStr,
         slots: [slotTimeLabel],
-        totalAmount: totalAmount,
+        totalAmount: finalTotal,
         paidAmount: paidAmountNum,
         remainingAmount: remainingAmount,
         paymentMethod: effectivePaymentMode,
+        couponCode: appliedCoupon ? appliedCoupon.code : null,
+        discountAmount: couponDiscount,
         qrToken: booking.rows[0].qr_token,
       }).catch(err => console.error('[MANUAL BOOKING WHATSAPP CONFIRM ERROR]', err.message));
 
@@ -220,7 +254,7 @@ router.post('/', bookingLimiter, async (req, res) => {
           turfName: slot.turf_name || 'Arena Turf',
           date: slotDateStr,
           slots: [slotTimeLabel],
-          totalAmount: totalAmount,
+          totalAmount: finalTotal,
           qrToken: booking.rows[0].qr_token,
         }).catch(err => console.error('[MANUAL BOOKING MAILER ERROR]', err.message));
       }

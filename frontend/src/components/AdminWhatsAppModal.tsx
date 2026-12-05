@@ -30,6 +30,9 @@ interface BookingInfo {
   timeSlot: string;
   amount: number;
   paidAmount: number;
+  remainingAmount?: number;
+  couponCode?: string | null;
+  discountAmount?: number;
   rawStatus?: string;
 }
 
@@ -57,7 +60,10 @@ export default function AdminWhatsAppModal({ isOpen, onClose, booking }: Props) 
     timeSlot: booking.timeSlot,
     bookingId: booking.id,
     totalPrice: booking.amount,
-    paidAmount: booking.paidAmount
+    paidAmount: booking.paidAmount,
+    remainingAmount: booking.remainingAmount,
+    couponCode: booking.couponCode,
+    discountAmount: booking.discountAmount,
   });
 
   const reminderMsg = generateAdminReminderMessage({

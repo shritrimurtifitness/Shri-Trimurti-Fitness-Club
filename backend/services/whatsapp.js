@@ -447,6 +447,8 @@ async function sendBookingConfirmationTicket({
   paidAmount,
   remainingAmount,
   paymentMethod,
+  couponCode,
+  discountAmount,
 }) {
   const formattedSlots = Array.isArray(slots) ? slots.join(', ') : slots;
   const tokenToEncode = qrToken || bookingId;
@@ -455,12 +457,18 @@ async function sendBookingConfirmationTicket({
   const isFootball = /football|soccer/i.test(turfName || '');
   const sportEmoji = isFootball ? '⚽' : '🏏';
   const cleanBookingCode = bookingId ? bookingId.slice(0, 8).toUpperCase() : 'CONFIRMED';
+  const discountNum = Number(discountAmount) || 0;
+  const hasCoupon = Boolean(couponCode && discountNum > 0);
+  const templateFacilityLabel = hasCoupon
+    ? `${turfName || 'Sports Turf'} (Coupon ${couponCode}: -₹${discountNum})`
+    : (turfName || 'Sports Turf');
+  const couponCaptionLine = hasCoupon ? `\n🎟️ *Coupon Applied:* ${couponCode} (-₹${discountNum})` : '';
 
   const qrCaption = 
 `🎟️ *OFFICIAL TURF ENTRY PASS*
 🏟️ *Facility:* ${turfName || 'Sports Turf'}
 📅 *Date:* ${date} | ⏰ *Slot:* ${formattedSlots}
-📋 *Booking ID:* #${cleanBookingCode}
+📋 *Booking ID:* #${cleanBookingCode}${couponCaptionLine}
 
 👉 *Scan your booking pass at turf gate for check-in.*`;
 
@@ -478,12 +486,12 @@ async function sendBookingConfirmationTicket({
         template_name: 'turf_booking_pay_at_turf',
         params: [
           customerName || 'Player',
-          turfName || 'Sports Turf',
+          templateFacilityLabel,
           cleanBookingCode,
           date,
           formattedSlots,
           String(totalAmount || 0),
-          String(remainingAmount || totalAmount || 0),
+          String(remainingAmount ?? totalAmount ?? 0),
         ],
       });
     } catch (payTplErr) {
@@ -501,7 +509,7 @@ async function sendBookingConfirmationTicket({
         template_name: confirmationTemplate,
         params: [
           customerName || 'Player',
-          turfName || 'Sports Turf',
+          templateFacilityLabel,
           date,
           formattedSlots,
           cleanBookingCode,
@@ -556,6 +564,7 @@ async function sendBookingConfirmationTicket({
     ? `⚠️ *Player Instructions:*\n1. Arrive 10–15 minutes before your scheduled slot.\n2. Settle the balance of ₹${remainingAmount || totalAmount} at the arena desk via Cash or UPI.\n3. Proper sports footwear is required on the turf.\n4. Scan your booking pass at turf gate for check-in.`
     : `⚠️ *Player Instructions:*\n1. Arrive 10–15 minutes before your scheduled slot.\n2. Proper sports footwear is required on the turf.\n3. Scan your booking pass at turf gate for check-in.`;
 
+  const couponTextLine = hasCoupon ? `🎟️ *Coupon Applied:* ${couponCode} (-₹${discountNum})\n` : '';
   const message = 
 `🎉 *BOOKING CONFIRMED — SHRI TRIMURTI FITNESS CLUB*
 
@@ -565,7 +574,7 @@ Hi *${customerName || 'Player'}*! Your booking is confirmed. We look forward to 
 🏟️ *Facility:* ${turfName || 'Sports Turf'}
 📅 *Date:* ${date}
 ⏰ *Slot(s):* ${formattedSlots}
-${paymentText}
+${couponTextLine}${paymentText}
 ${paymentModeText}📍 *Location:* ${settings.address}
 🗺️ *Map:* ${settings.google_maps_url}
 

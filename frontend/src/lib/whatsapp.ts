@@ -86,6 +86,9 @@ export function generateAdminBookingConfirmMessage({
   bookingId,
   totalPrice,
   paidAmount,
+  remainingAmount,
+  couponCode,
+  discountAmount,
   mapUrl = ARENA_DEFAULT_MAP_URL
 }: {
   customerName: string;
@@ -95,16 +98,29 @@ export function generateAdminBookingConfirmMessage({
   bookingId: string;
   totalPrice: number;
   paidAmount: number;
+  remainingAmount?: number;
+  couponCode?: string | null;
+  discountAmount?: number;
   mapUrl?: string;
 }): string {
   const passId = (bookingId || "").slice(0, 8).toUpperCase();
+  const discountNum = Number(discountAmount || 0);
+  const finalPayable = Math.max(0, totalPrice - discountNum);
+  const dueAmount = remainingAmount !== undefined ? Number(remainingAmount) : Math.max(0, finalPayable - paidAmount);
+
   let msg = `✅ *Booking Confirmed - ${ARENA_VENUE_NAME}* 🏆\n\n`;
-  msg += `Hi *${customerName}*, your turf reservation is officially CONFIRMED! Here are your match details:\n\n`;
+  msg += `Hi *${customerName}*, your reservation is officially CONFIRMED! Here are your match details:\n\n`;
   msg += `🎫 *Pass ID:* ${passId}\n`;
   msg += `🏟️ *Facility:* ${facilityName}\n`;
   msg += `📅 *Date:* ${date}\n`;
   msg += `⏰ *Slot:* ${timeSlot}\n`;
-  msg += `💳 *Amount Paid:* ₹${paidAmount} of ₹${totalPrice}\n`;
+  if (couponCode && discountNum > 0) {
+    msg += `🎟️ *Coupon Applied:* ${couponCode} (-₹${discountNum})\n`;
+  }
+  msg += `💳 *Amount Paid:* ₹${paidAmount} of ₹${finalPayable}\n`;
+  if (dueAmount > 0) {
+    msg += `⚠️ *Balance Due at Turf:* ₹${dueAmount} (Payable on arrival)\n`;
+  }
   msg += `📍 *Venue Location:* ${mapUrl}\n\n`;
   msg += `⚠️ *Guidelines:*\n`;
   msg += `• Please reach the arena 15 minutes prior to your slot.\n`;

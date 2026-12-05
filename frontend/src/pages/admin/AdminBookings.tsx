@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import AdminWhatsAppModal from "@/components/AdminWhatsAppModal";
+import AdminCouponField, { type AppliedAdminCoupon } from "@/components/admin/AdminCouponField";
 
 export default function AdminBookings() {
   const [bookings, setBookings] = useState<any[]>([]);
@@ -47,6 +48,11 @@ export default function AdminBookings() {
   const [selectedSlot, setSelectedSlot] = useState("");
   const [bPaidAmount, setBPaidAmount] = useState<number>(0);
   const [bPayMode, setBPayMode] = useState<"pay_at_turf" | "cash" | "upi">("pay_at_turf");
+  const [bAppliedCoupon, setBAppliedCoupon] = useState<AppliedAdminCoupon | null>(null);
+
+  const selectedSlotObj = bSlots.find((s) => s.id === selectedSlot);
+  const selectedSlotPrice = Number(selectedSlotObj?.price || 0);
+  const discountedSlotPrice = Math.max(0, selectedSlotPrice - (bAppliedCoupon?.discountAmount || 0));
 
   // Mark as Paid Dialog
   const [payOpen, setPayOpen] = useState(false);
@@ -104,11 +110,13 @@ export default function AdminBookings() {
         slot_id: selectedSlot,
         paid_amount: Number(bPaidAmount) || 0,
         is_manual: true,
-        payment_method: bPayMode
+        payment_method: bPayMode,
+        ...(bAppliedCoupon ? { coupon_code: bAppliedCoupon.code } : {})
       });
       toast.success("Booking created!");
       setShowModal(false);
       setBPaidAmount(0); // Reset
+      setBAppliedCoupon(null);
       setBName(""); setBPhone(""); setSelectedSlot(""); // Full reset
       fetchBookings();
     } catch (e: any) {
@@ -133,6 +141,8 @@ export default function AdminBookings() {
         paidAmount: Number(b.paid_amount || 0),
         remainingAmount: Number(b.remaining_amount || 0),
         paymentMode: b.payment_mode,
+        couponCode: b.coupon_code || null,
+        discountAmount: Number(b.discount_amount || 0),
         utrNumber: b.utr_number,
         isManual: !!b.is_manual,
         get status() {
@@ -817,24 +827,57 @@ export default function AdminBookings() {
               </div>
               <div>
                 <label className="text-sm text-muted-foreground block mb-1">Available Slot</label>
-                <select value={selectedSlot} onChange={e => setSelectedSlot(e.target.value)} required className="w-full border border-border bg-background rounded-md h-10 px-3 text-sm">
+                <select
+                  value={selectedSlot}
+                  onChange={e => {
+                    setSelectedSlot(e.target.value);
+                    setBAppliedCoupon(null);
+                  }}
+                  required
+                  className="w-full border border-border bg-background rounded-md h-10 px-3 text-sm"
+                >
                   <option value="">Select a slot...</option>
                   {bSlots.map(s => (
                     <option key={s.id} value={s.id}>
-                      {formatTime12Hour(s.start_time)} - {formatTime12Hour(s.end_time)} {s.facility_name ? `(${s.facility_name})` : ''}
+                      {formatTime12Hour(s.start_time)} - {formatTime12Hour(s.end_time)} {s.facility_name ? `(${s.facility_name})` : ''} {s.price ? `• ₹${s.price}` : ''}
                     </option>
                   ))}
                 </select>
                 {bSlots.length === 0 && <p className="text-[10px] text-destructive mt-1">No slots available for this date/facility.</p>}
               </div>
 
+              {selectedSlotPrice > 0 && (
+                <AdminCouponField
+                  phone={bPhone}
+                  slotPrice={selectedSlotPrice}
+                  appliedCoupon={bAppliedCoupon}
+                  onApply={(c) => {
+                    setBAppliedCoupon(c);
+                    const finalP = Math.max(0, selectedSlotPrice - (c?.discountAmount || 0));
+                    if (bPayMode !== "pay_at_turf") {
+                      setBPaidAmount(finalP);
+                    } else if (bPaidAmount > finalP) {
+                      setBPaidAmount(finalP);
+                    }
+                  }}
+                />
+              )}
+
               <div>
                 <label className="text-sm text-muted-foreground block mb-1">Advance Amount Paid (₹)</label>
                 <div className="relative">
                   <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <input type="number" value={bPaidAmount} onChange={e => setBPaidAmount(Number(e.target.value))} className="w-full h-10 pl-10 bg-background border border-border rounded-md text-sm" placeholder="0.00" />
+                  <input type="number" min={0} max={selectedSlotPrice > 0 ? discountedSlotPrice : undefined} value={bPaidAmount} onChange={e => setBPaidAmount(Number(e.target.value))} className="w-full h-10 pl-10 bg-background border border-border rounded-md text-sm" placeholder="0.00" />
                 </div>
-                <p className="text-[10px] text-muted-foreground mt-1 italic">Balance will be calculated automatically.</p>
+                {selectedSlotPrice > 0 ? (
+                  <p className="text-[10px] text-muted-foreground mt-1">
+                    Total: <strong>₹{discountedSlotPrice}</strong>
+                    {bAppliedCoupon && <span className="line-through ml-1 text-muted-foreground/70">₹{selectedSlotPrice}</span>}
+                    {" • "}Balance Due: <strong className="text-amber-500">₹{Math.max(0, discountedSlotPrice - bPaidAmount)}</strong>
+                  </p>
+                ) : (
+                  <p className="text-[10px] text-muted-foreground mt-1 italic">Balance will be calculated automatically.</p>
+                )}
               </div>
 
                 <div>
@@ -1016,6 +1059,9 @@ export default function AdminBookings() {
           timeSlot: `${whatsAppBooking.startTime} - ${whatsAppBooking.endTime}`,
           amount: whatsAppBooking.amount,
           paidAmount: whatsAppBooking.paidAmount,
+          remainingAmount: whatsAppBooking.remainingAmount,
+          couponCode: whatsAppBooking.couponCode,
+          discountAmount: whatsAppBooking.discountAmount,
           rawStatus: whatsAppBooking.rawStatus,
         } : null}
       />
