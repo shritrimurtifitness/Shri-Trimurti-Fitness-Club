@@ -819,31 +819,39 @@ For rebooking or refund queries, please call +91 9595153006 or visit https://shr
 
 /**
  * Sends the daily morning booking digest to an admin phone using the approved
- * Meta utility template (guaranteed 24/7 delivery), with plain-text fallback.
+ * Meta utility template (guaranteed 24/7 delivery) with a "View Schedule" quick-reply button,
+ * falling back to plain text if the template is unavailable.
  */
 async function sendAdminDailyBookingSummary({
   phone,
   dateLabel,
-  summaryText,
-  bookingsText,
+  totalCount,
+  confirmedCount,
+  pendingCount,
+  totalAmount,
+  totalDue,
   fallbackText,
 }) {
-  const tplName = process.env.ADMIN_DAILY_DIGEST_TEMPLATE || 'admin_daily_booking_summary';
-  const sanitizeParam = (str, maxLen = 950) =>
-    String(str || 'None')
+  const tplName = process.env.ADMIN_DAILY_DIGEST_TEMPLATE || 'admin_daily_summary_v2';
+  const sanitizeParam = (str, maxLen = 100) =>
+    String(str ?? '0')
       .replace(/[\r\n\t]+/g, ' ')
       .replace(/ {2,}/g, ' ')
       .trim()
-      .slice(0, maxLen) || 'None';
+      .slice(0, maxLen) || '0';
 
   const tplRes = await sendWhatsAppMessage({
     phone,
     template_name: tplName,
     params: [
       sanitizeParam(dateLabel, 60),
-      sanitizeParam(summaryText, 300),
-      sanitizeParam(bookingsText, 950),
+      sanitizeParam(totalCount, 20),
+      sanitizeParam(confirmedCount, 20),
+      sanitizeParam(pendingCount, 20),
+      sanitizeParam(totalAmount, 20),
+      sanitizeParam(totalDue, 20),
     ],
+    quickReplyPayloads: ['ADMIN_VIEW_TODAY_SCHEDULE'],
     languageCode: 'en',
   });
 

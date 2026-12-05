@@ -1612,6 +1612,21 @@ Our turf manager is also reachable directly at 📞 +91 9595153006.`;
   }
 
   // ----------------------------------------------------
+  // Admin In-Chat Action: View Today's Full Schedule
+  // ----------------------------------------------------
+  if (payload === 'ADMIN_VIEW_TODAY_SCHEDULE' || /^view schedule$/i.test(rawTrimmed)) {
+    const cleanFrom = from.replace(/\D/g, '');
+    const isAdmin = await adminBookingService.isAuthorizedAdmin(cleanFrom);
+    if (isAdmin) {
+      const data = await adminBookingService.buildTodayScheduleData();
+      return sendTextMessage({
+        to: from,
+        text: data.scheduleText,
+      });
+    }
+  }
+
+  // ----------------------------------------------------
   // Admin In-Chat Action: Approve or Reject Booking
   // ----------------------------------------------------
   const isApproveAction = payload.startsWith('BTN_ADMIN_APPROVE_') ||

@@ -672,26 +672,15 @@ If this is a mistake or typo, please contact our tournament desk immediately at 
 }
 
 /**
- * Builds and dispatches today's booking schedule digest to all configured Admin WhatsApp numbers.
- * Protected against duplicate sends per day using Redis key `admin:daily_digest:YYYY-MM-DD`.
+ * Queries today's (or targetDate's) active bookings and builds both structured
+ * summary counts (for Meta template) and a clean mobile-friendly multi-line schedule.
  */
-async function sendDailyBookingDigestToAdmins({ force = false, targetDate = null } = {}) {
-  const cache = require('../config/cache');
+async function buildTodayScheduleData(targetDate = null) {
   const { formatTime12h } = require('../utils/phone');
 
   const dateStr = targetDate && /^\d{4}-\d{2}-\d{2}$/.test(String(targetDate))
     ? String(targetDate)
     : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-
-  const lockKey = `admin:daily_digest:${dateStr}`;
-  if (!force) {
-    try {
-      const alreadySent = await cache.get(lockKey);
-      if (alreadySent) {
-        return { success: true, skipped: true, reason: `Digest already sent for ${dateStr}`, date: dateStr };
-      }
-    } catch {}
-  }
 
   const res = await pool.query(`
     SELECT b.id, b.status, b.payment_status, b.paid_amount, b.remaining_amount, b.payment_mode,
@@ -722,7 +711,7 @@ async function sendDailyBookingDigestToAdmins({ force = false, targetDate = null
   let confirmedCount = 0;
   let pendingCount = 0;
 
-  const lineItems = rows.map((b, idx) => {
+  const formattedBlocks = rows.map((b, idx) => {
     const paid = Number(b.paid_amount || 0);
     const due = Number(b.remaining_amount || 0);
     const bookingTotal = paid + due > 0 ? paid + due : Number(b.slot_price || 0);
@@ -735,56 +724,69 @@ async function sendDailyBookingDigestToAdmins({ force = false, targetDate = null
 
     const sport = b.facility_name || b.facility_type || 'Turf';
     const tbl = Number(b.table_number) > 1 ? ` #${b.table_number}` : '';
-    const timeRange = `${formatTime12h(b.start_time)}-${formatTime12h(b.end_time)}`;
+    const timeRange = `${formatTime12h(b.start_time)} – ${formatTime12h(b.end_time)}`;
     const player = b.customer_name || 'Player';
-    const phoneSuffix = b.customer_phone ? ` ${b.customer_phone}` : '';
-    const statusTag = b.status === 'pending_verification'
-      ? `Verify UPI ₹${bookingTotal}`
+    const phoneDisplay = b.customer_phone ? ` (+91 ${b.customer_phone})` : '';
+    const paymentLine = b.status === 'pending_verification'
+      ? `⏳ Pending Verify • ₹${bookingTotal}`
       : due > 0
-        ? `Due ₹${due}`
-        : `Paid ₹${bookingTotal}`;
+        ? `⚠️ Due at Turf: ₹${due} (Paid ₹${paid})`
+        : `✅ Full Paid: ₹${bookingTotal}`;
 
-    return `${idx + 1}) ${timeRange} ${sport}${tbl} - ${player}${phoneSuffix} (${statusTag})`;
+    return `*${idx + 1}. ${timeRange}* • ${sport}${tbl}\n👤 ${player}${phoneDisplay}\n💳 ${paymentLine}`;
   });
 
-  const summaryText = rows.length === 0
-    ? '0 Bookings | No bookings scheduled for today yet'
-    : `${rows.length} Booking${rows.length === 1 ? '' : 's'} (${confirmedCount} Confirmed${pendingCount > 0 ? `, ${pendingCount} Verify` : ''}) | Total: ₹${totalAmount} | Paid: ₹${totalPaid} | Due at Turf: ₹${totalDue}`;
+  const scheduleText =
+`📋 *TODAY'S SCHEDULE — ${dateLabel}*
 
-  let bookingsText = 'No bookings scheduled for today yet.';
-  if (lineItems.length > 0) {
-    const maxLen = 920;
-    let built = '';
-    let included = 0;
-    for (const item of lineItems) {
-      const candidate = built ? `${built} | ${item}` : item;
-      if (candidate.length > maxLen) break;
-      built = candidate;
-      included += 1;
-    }
-    const remainingCount = lineItems.length - included;
-    bookingsText = remainingCount > 0
-      ? `${built} | +${remainingCount} more on dashboard`
-      : built;
+📊 *Total:* ${rows.length} Booking${rows.length === 1 ? '' : 's'} (✅ ${confirmedCount}${pendingCount > 0 ? ` | ⏳ ${pendingCount}` : ''})
+💰 *Value:* ₹${totalAmount} | *Paid:* ₹${totalPaid} | *Due:* ₹${totalDue}
+
+${formattedBlocks.length > 0 ? formattedBlocks.join('\n\n') : 'No bookings scheduled for today yet.'}`;
+
+  return {
+    dateStr,
+    dateLabel,
+    bookingsCount: rows.length,
+    confirmedCount,
+    pendingCount,
+    totalAmount,
+    totalPaid,
+    totalDue,
+    scheduleText,
+  };
+}
+
+/**
+ * Builds and dispatches today's booking schedule digest to all configured Admin WhatsApp numbers.
+ * Protected against duplicate sends per day using Redis key `admin:daily_digest:YYYY-MM-DD`.
+ */
+async function sendDailyBookingDigestToAdmins({ force = false, targetDate = null } = {}) {
+  const cache = require('../config/cache');
+  const data = await buildTodayScheduleData(targetDate);
+
+  const lockKey = `admin:daily_digest:${data.dateStr}`;
+  if (!force) {
+    try {
+      const alreadySent = await cache.get(lockKey);
+      if (alreadySent) {
+        return { success: true, skipped: true, reason: `Digest already sent for ${data.dateStr}`, date: data.dateStr };
+      }
+    } catch {}
   }
-
-  const fallbackText =
-`☀️ *MORNING BOOKING DIGEST — ${dateLabel}*
-
-📊 *Summary:* ${summaryText}
-
-📋 *Today's Schedule:*
-${lineItems.length > 0 ? lineItems.join('\n') : 'No bookings scheduled for today yet.'}`;
 
   const adminPhones = getAdminNotificationPhones();
   const results = [];
   for (const adminPhone of adminPhones) {
     const r = await whatsappService.sendAdminDailyBookingSummary({
       phone: adminPhone,
-      dateLabel,
-      summaryText,
-      bookingsText,
-      fallbackText,
+      dateLabel: data.dateLabel,
+      totalCount: data.bookingsCount,
+      confirmedCount: data.confirmedCount,
+      pendingCount: data.pendingCount,
+      totalAmount: data.totalAmount,
+      totalDue: data.totalDue,
+      fallbackText: data.scheduleText,
     });
     results.push({ phone: adminPhone, ...r });
   }
@@ -798,9 +800,12 @@ ${lineItems.length > 0 ? lineItems.join('\n') : 'No bookings scheduled for today
 
   return {
     success: anySent || adminPhones.length === 0,
-    date: dateStr,
-    bookingsCount: rows.length,
-    summaryText,
+    date: data.dateStr,
+    bookingsCount: data.bookingsCount,
+    confirmedCount: data.confirmedCount,
+    pendingCount: data.pendingCount,
+    totalAmount: data.totalAmount,
+    totalDue: data.totalDue,
     results,
   };
 }
@@ -816,5 +821,6 @@ module.exports = {
   approveBookingById,
   rejectBookingById,
   renderAdminResultHtml,
+  buildTodayScheduleData,
   sendDailyBookingDigestToAdmins,
 };
