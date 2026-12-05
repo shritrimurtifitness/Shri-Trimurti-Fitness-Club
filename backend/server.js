@@ -188,6 +188,7 @@ server.listen(PORT, async () => {
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS google_review_url TEXT DEFAULT 'https://g.page/r/CYbF2I4niX2FEBM/review'`);
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS google_place_id TEXT DEFAULT 'ChIJka6HtZytwTsRhsXYjieJfYU'`);
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS show_testimonials BOOLEAN DEFAULT false`);
+    await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS multi_hour_discount_per_hour INTEGER DEFAULT 100`);
     
     // Auto-update legacy review links to the new official Koparde location
     await pool.query(`

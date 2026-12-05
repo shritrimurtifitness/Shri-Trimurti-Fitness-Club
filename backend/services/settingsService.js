@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS = {
   upi_qr_url: 'https://res.cloudinary.com/dvie6djfw/image/upload/v1794394762/shri-trimurti-fitness-club/upi-qr/active_upi_qr.png',
   google_rating: 4.6,
   google_reviews_count: 150,
+  multi_hour_discount_per_hour: 100,
 };
 
 /**

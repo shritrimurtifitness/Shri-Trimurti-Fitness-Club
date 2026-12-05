@@ -1,5 +1,19 @@
 const pool = require('../config/db');
 const { getActiveBookingBlockForDate, formatBlockErrorMessage } = require('./bookingWindow');
+const { getLiveSettings } = require('../services/settingsService');
+
+async function getExtraHourDiscountAmount() {
+  try {
+    const settings = await getLiveSettings();
+    const raw = settings?.multi_hour_discount_per_hour;
+    if (raw !== undefined && raw !== null && raw !== '') {
+      return Math.max(0, Math.round(Number(raw) || 0));
+    }
+  } catch (err) {
+    // Fallback to default 100
+  }
+  return 100;
+}
 
 /**
  * Converts "HH:MM" or "HH:MM:SS" to total minutes since midnight.
@@ -33,7 +47,7 @@ function normalizeTimeStr(timeStr) {
  * as well as Weekday vs Weekend rates for a turf, plus continuous multi-hour discount
  * (₹100 off per full extra hour beyond the first 60 minutes).
  */
-function calculateRangePriceBreakdown(turf, dateStr, startTimeStr, endTimeStr) {
+function calculateRangePriceBreakdown(turf, dateStr, startTimeStr, endTimeStr, extraHourDiscount = 100) {
   const startMin = timeToMinutes(startTimeStr);
   const endMin = timeToMinutes(endTimeStr);
   if (endMin <= startMin) {
@@ -66,7 +80,8 @@ function calculateRangePriceBreakdown(turf, dateStr, startTimeStr, endTimeStr) {
   const durationMinutes = endMin - startMin;
   const slotCount = Math.max(1, Math.floor(durationMinutes / 60));
   const extraFullHours = Math.floor(Math.max(0, durationMinutes - 60) / 60);
-  const multiHourDiscount = extraFullHours * 100;
+  const perExtraHr = Math.max(0, Math.round(Number(extraHourDiscount) || 0));
+  const multiHourDiscount = extraFullHours * perExtraHr;
   const finalPrice = Math.max(0, regularPrice - multiHourDiscount);
 
   return {
@@ -81,8 +96,8 @@ function calculateRangePriceBreakdown(turf, dateStr, startTimeStr, endTimeStr) {
 /**
  * Calculates final range price including continuous full extra-hour discount.
  */
-function calculateRangePrice(turf, dateStr, startTimeStr, endTimeStr) {
-  return calculateRangePriceBreakdown(turf, dateStr, startTimeStr, endTimeStr).finalPrice;
+function calculateRangePrice(turf, dateStr, startTimeStr, endTimeStr, extraHourDiscount = 100) {
+  return calculateRangePriceBreakdown(turf, dateStr, startTimeStr, endTimeStr, extraHourDiscount).finalPrice;
 }
 
 /**
@@ -299,12 +314,14 @@ async function findOrCreateBookableSlot(db, {
     [turf.id, date, normStart, normEnd, tbl]
   );
 
+  const extraHourDiscount = await getExtraHourDiscountAmount();
+
   if (existingSlot.rows.length > 0) {
     const slot = existingSlot.rows[0];
     if (!slot.is_available) {
       return { error: 'This time slot has been blocked by admin', status: 400 };
     }
-    const freshPrice = calculateRangePrice(turf, date, normStart, normEnd);
+    const freshPrice = calculateRangePrice(turf, date, normStart, normEnd, extraHourDiscount);
     if (Number(slot.price) !== freshPrice) {
       await client.query('UPDATE slots SET price = $1 WHERE id = $2', [freshPrice, slot.id]);
       slot.price = freshPrice;
@@ -325,7 +342,7 @@ async function findOrCreateBookableSlot(db, {
     return { error: 'Part of this time range is blocked by admin', status: 400 };
   }
 
-  const price = calculateRangePrice(turf, date, normStart, normEnd);
+  const price = calculateRangePrice(turf, date, normStart, normEnd, extraHourDiscount);
   const inserted = await client.query(
     `INSERT INTO slots (turf_id, date, start_time, end_time, price, table_number, is_available)
      VALUES ($1, $2::date, $3::time, $4::time, $5, $6, true)
@@ -419,6 +436,7 @@ async function getFlexibleStartOptions({
     });
   }
 
+  const extraHourDiscount = await getExtraHourDiscountAmount();
   const options = [];
   for (let start = openMin; start + dur <= closeMin; start += step) {
     const end = start + dur;
@@ -430,7 +448,7 @@ async function getFlexibleStartOptions({
 
     const startTime = minutesToTimeStr(start);
     const endTime = minutesToTimeStr(end);
-    const breakdown = calculateRangePriceBreakdown(turf, date, startTime, endTime);
+    const breakdown = calculateRangePriceBreakdown(turf, date, startTime, endTime, extraHourDiscount);
 
     options.push({
       start_time: startTime,
@@ -451,6 +469,7 @@ module.exports = {
   timeToMinutes,
   minutesToTimeStr,
   normalizeTimeStr,
+  getExtraHourDiscountAmount,
   calculateRangePrice,
   calculateRangePriceBreakdown,
   hasOverlappingBooking,

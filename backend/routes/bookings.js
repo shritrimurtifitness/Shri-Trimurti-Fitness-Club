@@ -13,7 +13,7 @@ const loyaltyService = require('../services/loyaltyService');
 const couponService = require('../services/couponService');
 const { normalizeTo10Digits, formatTime12h, getAdminNotificationPhones } = require('../utils/phone');
 const { getActiveBookingBlockForDate, formatBlockErrorMessage } = require('../utils/bookingWindow');
-const { findOrCreateBookableSlot, timeToMinutes, hasAdjacentSameUserBooking } = require('../utils/slotOverlap');
+const { findOrCreateBookableSlot, timeToMinutes, hasAdjacentSameUserBooking, getExtraHourDiscountAmount } = require('../utils/slotOverlap');
 
 router.post('/', bookingLimiter, async (req, res) => {
   try {
@@ -203,7 +203,8 @@ router.post('/', bookingLimiter, async (req, res) => {
       tableNumber: slot.table_number || 1,
     });
     if (hasAdjacent && slotDurationMins >= 60) {
-      totalAmount = Math.max(0, totalAmount - 100);
+      const extraHourDiscount = await getExtraHourDiscountAmount();
+      totalAmount = Math.max(0, totalAmount - extraHourDiscount);
     }
 
     // Validate optional coupon code (Admin manual booking or API booking)
@@ -1237,7 +1238,8 @@ router.post('/submit-upi', bookingLimiter, async (req, res) => {
         tableNumber: firstSlot.table_number || 1,
       });
       if (hasAdjacent && totalDurationMins >= 60) {
-        grandTotal = Math.max(300, grandTotal - 100);
+        const extraHourDiscount = await getExtraHourDiscountAmount();
+        grandTotal = Math.max(300, grandTotal - extraHourDiscount);
       }
     }
 

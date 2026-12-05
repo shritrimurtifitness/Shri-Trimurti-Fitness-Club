@@ -43,6 +43,7 @@ router.get('/contact', async (req, res) => {
         google_place_id: 'ChIJka6HtZytwTsRhsXYjieJfYU',
         show_testimonials: false,
         show_location_map: true,
+        multi_hour_discount_per_hour: 100,
         upi_id: 'harshvardhanp@slc',
         upi_qr_url: 'https://res.cloudinary.com/dvie6djfw/image/upload/v1794394762/shri-trimurti-fitness-club/upi-qr/active_upi_qr.png'
       });
@@ -114,8 +115,14 @@ router.put('/contact', authMiddleware, async (req, res) => {
     google_review_url, google_place_id,
     show_testimonials,
     show_location_map,
-    upi_id, upi_qr_url
+    upi_id, upi_qr_url,
+    multi_hour_discount_per_hour
   } = req.body;
+
+  const parsedMultiHourDiscount =
+    multi_hour_discount_per_hour !== undefined && multi_hour_discount_per_hour !== null && multi_hour_discount_per_hour !== ''
+      ? Math.max(0, Math.round(Number(multi_hour_discount_per_hour) || 0))
+      : null;
 
   try {
     const query = `
@@ -139,6 +146,7 @@ router.put('/contact', authMiddleware, async (req, res) => {
           show_location_map = COALESCE($17, show_location_map),
           google_review_url = COALESCE($18, google_review_url),
           google_place_id = COALESCE($19, google_place_id),
+          multi_hour_discount_per_hour = COALESCE($20, multi_hour_discount_per_hour),
           updated_at = NOW()
       WHERE id = 1
       RETURNING *
@@ -152,7 +160,8 @@ router.put('/contact', authMiddleware, async (req, res) => {
       upi_id, upi_qr_url,
       typeof show_location_map === 'boolean' ? show_location_map : null,
       google_review_url,
-      google_place_id
+      google_place_id,
+      parsedMultiHourDiscount
     ]);
     
     await cache.del('site:settings'); // Invalidate settings cache

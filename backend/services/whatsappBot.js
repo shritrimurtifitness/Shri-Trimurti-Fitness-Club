@@ -26,6 +26,7 @@ const {
   getFlexibleStartOptions,
   findOrCreateBookableSlot,
   calculateRangePrice,
+  getExtraHourDiscountAmount,
   hasOverlappingBooking,
   hasAdjacentSameUserBooking,
   timeToMinutes,
@@ -1111,7 +1112,8 @@ async function initiateSlotBooking({ from, slotId, userName = '' }) {
       tableNumber: 1,
     });
     if (hasAdjacent && slotDurationMins >= 60) {
-      price = Math.max(300, price - 100);
+      const extraHourDiscount = await getExtraHourDiscountAmount();
+      price = Math.max(300, price - extraHourDiscount);
     }
     const baseTurf = slot.turf_name || (slot.facility_type === 'football' ? 'Football' : 'Cricket');
     const turfName = baseTurf.toLowerCase().includes('turf') ? baseTurf : `${baseTurf} Turf`;
@@ -2583,7 +2585,8 @@ Progress: ${loyaltyStatus.current_cycle_bookings} / ${loyaltyStatus.milestone_ta
 
     // If extended durations (1.5h / 2h) are open, let player pick 1 hr vs 1.5 hr vs 2 hr in 1 tap!
     if (can90 || can120) {
-      const p60 = calculateRangePrice(turf, selectedDate, startTime, endTime);
+      const extraHourDiscount = await getExtraHourDiscountAmount();
+      const p60 = calculateRangePrice(turf, selectedDate, startTime, endTime, extraHourDiscount);
       const buttons = [
         {
           id: `CONFIRM_RANGE_${selectedDate}_${turf.id}_${startHHmm}_${endHHmm}`,
@@ -2593,7 +2596,7 @@ Progress: ${loyaltyStatus.current_cycle_bookings} / ${loyaltyStatus.milestone_ta
       let detailsLines = `• *1 hr:* ${formatTime12h(startTime)} – ${formatTime12h(endTime)} (₹${p60})`;
 
       if (can90) {
-        const p90 = calculateRangePrice(turf, selectedDate, startTime, end90);
+        const p90 = calculateRangePrice(turf, selectedDate, startTime, end90, extraHourDiscount);
         const end90HHmm = end90.slice(0, 5).replace(':', '');
         buttons.push({
           id: `CONFIRM_RANGE_${selectedDate}_${turf.id}_${startHHmm}_${end90HHmm}`,
@@ -2602,7 +2605,7 @@ Progress: ${loyaltyStatus.current_cycle_bookings} / ${loyaltyStatus.milestone_ta
         detailsLines += `\n• *1.5 hrs:* ${formatTime12h(startTime)} – ${formatTime12h(end90)} (₹${p90})`;
       }
       if (can120) {
-        const p120 = calculateRangePrice(turf, selectedDate, startTime, end120);
+        const p120 = calculateRangePrice(turf, selectedDate, startTime, end120, extraHourDiscount);
         const end120HHmm = end120.slice(0, 5).replace(':', '');
         buttons.push({
           id: `CONFIRM_RANGE_${selectedDate}_${turf.id}_${startHHmm}_${end120HHmm}`,

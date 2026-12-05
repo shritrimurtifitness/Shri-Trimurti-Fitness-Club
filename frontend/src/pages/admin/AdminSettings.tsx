@@ -55,6 +55,7 @@ export default function AdminSettings() {
   // Financial Settings
   const [gatewayPercent, setGatewayPercent] = useState("2.0");
   const [gstPercent, setGstPercent] = useState("18.0");
+  const [multiHourDiscountPerHour, setMultiHourDiscountPerHour] = useState("100");
   const [upiId, setUpiId] = useState("harshvardhanp@slc");
   const [upiQrUrl, setUpiQrUrl] = useState("https://res.cloudinary.com/dvie6djfw/image/upload/v1794394762/shri-trimurti-fitness-club/upi-qr/active_upi_qr.png");
   const [uploadingQr, setUploadingQr] = useState(false);
@@ -95,6 +96,11 @@ export default function AdminSettings() {
       setContactMapUrl(res.data.map_embed_url || "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3821.6516423908665!2d74.120735!3d16.6943068!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bc1adfbed242d0d%3A0x78d9a54fdca8460e!2sShri%20Trimurti%20Fitness%20Club!5e0!3m2!1sen!2sin!4v1794397156504!5m2!1sen!2sin");
       setGatewayPercent(res.data.gateway_percent?.toString() || "2.0");
       setGstPercent(res.data.gst_percent?.toString() || "18.0");
+      setMultiHourDiscountPerHour(
+        res.data.multi_hour_discount_per_hour !== undefined && res.data.multi_hour_discount_per_hour !== null
+          ? res.data.multi_hour_discount_per_hour.toString()
+          : "100"
+      );
       setUpiId(res.data.upi_id || "harshvardhanp@slc");
       setUpiQrUrl(res.data.upi_qr_url || "https://res.cloudinary.com/dvie6djfw/image/upload/v1794394762/shri-trimurti-fitness-club/upi-qr/active_upi_qr.png");
       setShowTestimonials(res.data.show_testimonials === true);
@@ -318,6 +324,7 @@ export default function AdminSettings() {
         map_embed_url: contactMapUrl,
         gateway_percent: parseFloat(gatewayPercent) || 0,
         gst_percent: parseFloat(gstPercent) || 0,
+        multi_hour_discount_per_hour: Math.max(0, parseInt(multiHourDiscountPerHour || "0", 10) || 0),
         upi_id: upiId,
         upi_qr_url: upiQrUrl,
         show_location_map: showLocationMap
@@ -859,6 +866,22 @@ export default function AdminSettings() {
                       </div>
                       <p className="text-[10px] text-muted-foreground italic">Standard GST is 18.0% in India.</p>
                     </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Continuous Extra-Hour Discount (₹ / Full Extra Hr)</label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-bold">₹</span>
+                      <Input
+                        type="text"
+                        value={multiHourDiscountPerHour}
+                        onChange={(e) => setMultiHourDiscountPerHour(e.target.value.replace(/[^0-9]/g, ""))}
+                        className="bg-background font-bold text-lg pl-8"
+                      />
+                    </div>
+                    <p className="text-[10px] text-muted-foreground italic">
+                      Applied automatically per full extra continuous hour (2nd hr, 3rd hr, etc.) across Web, Admin &amp; WhatsApp for all facilities. Set to 0 to disable.
+                    </p>
                   </div>
 
                   <div className="bg-primary/5 border border-primary/20 rounded-xl p-5 flex items-center justify-between">
