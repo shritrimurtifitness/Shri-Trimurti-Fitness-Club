@@ -449,6 +449,7 @@ async function sendBookingConfirmationTicket({
   paymentMethod,
   couponCode,
   discountAmount,
+  multiHourDiscount = 0,
 }) {
   const formattedSlots = Array.isArray(slots) ? slots.join(', ') : slots;
   const tokenToEncode = qrToken || bookingId;
@@ -458,17 +459,23 @@ async function sendBookingConfirmationTicket({
   const sportEmoji = isFootball ? '⚽' : '🏏';
   const cleanBookingCode = bookingId ? bookingId.slice(0, 8).toUpperCase() : 'CONFIRMED';
   const discountNum = Number(discountAmount) || 0;
+  const multiHourDiscountNum = Number(multiHourDiscount) || 0;
   const hasCoupon = Boolean(couponCode && discountNum > 0);
-  const templateFacilityLabel = hasCoupon
-    ? `${turfName || 'Sports Turf'} (Coupon ${couponCode}: -₹${discountNum})`
+  const discountTags = [];
+  if (multiHourDiscountNum > 0) discountTags.push(`Multi-Hr: -₹${multiHourDiscountNum}`);
+  if (hasCoupon) discountTags.push(`Coupon ${couponCode}: -₹${discountNum}`);
+
+  const templateFacilityLabel = discountTags.length > 0
+    ? `${turfName || 'Sports Turf'} (${discountTags.join(', ')})`
     : (turfName || 'Sports Turf');
+  const multiHourCaptionLine = multiHourDiscountNum > 0 ? `\n⏱️ *Multi-Hour Discount:* -₹${multiHourDiscountNum}` : '';
   const couponCaptionLine = hasCoupon ? `\n🎟️ *Coupon Applied:* ${couponCode} (-₹${discountNum})` : '';
 
   const qrCaption = 
 `🎟️ *OFFICIAL TURF ENTRY PASS*
 🏟️ *Facility:* ${turfName || 'Sports Turf'}
 📅 *Date:* ${date} | ⏰ *Slot:* ${formattedSlots}
-📋 *Booking ID:* #${cleanBookingCode}${couponCaptionLine}
+📋 *Booking ID:* #${cleanBookingCode}${multiHourCaptionLine}${couponCaptionLine}
 
 👉 *Scan your booking pass at turf gate for check-in.*`;
 
@@ -564,6 +571,7 @@ async function sendBookingConfirmationTicket({
     ? `⚠️ *Player Instructions:*\n1. Arrive 10–15 minutes before your scheduled slot.\n2. Settle the balance of ₹${remainingAmount || totalAmount} at the arena desk via Cash or UPI.\n3. Proper sports footwear is required on the turf.\n4. Scan your booking pass at turf gate for check-in.`
     : `⚠️ *Player Instructions:*\n1. Arrive 10–15 minutes before your scheduled slot.\n2. Proper sports footwear is required on the turf.\n3. Scan your booking pass at turf gate for check-in.`;
 
+  const multiHourTextLine = multiHourDiscountNum > 0 ? `⏱️ *Multi-Hour Discount:* -₹${multiHourDiscountNum}\n` : '';
   const couponTextLine = hasCoupon ? `🎟️ *Coupon Applied:* ${couponCode} (-₹${discountNum})\n` : '';
   const message = 
 `🎉 *BOOKING CONFIRMED — SHRI TRIMURTI FITNESS CLUB*
@@ -574,7 +582,7 @@ Hi *${customerName || 'Player'}*! Your booking is confirmed. We look forward to 
 🏟️ *Facility:* ${turfName || 'Sports Turf'}
 📅 *Date:* ${date}
 ⏰ *Slot(s):* ${formattedSlots}
-${couponTextLine}${paymentText}
+${multiHourTextLine}${couponTextLine}${paymentText}
 ${paymentModeText}📍 *Location:* ${settings.address}
 🗺️ *Map:* ${settings.google_maps_url}
 

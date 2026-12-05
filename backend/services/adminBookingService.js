@@ -183,7 +183,7 @@ async function approveBookingById({ bookingId, io, adminIdentifier = 'admin' }) 
   try {
     const query = `
       SELECT b.*, u.name as customer_name, u.email as customer_email, u.phone as customer_phone,
-             s.date, s.start_time, s.end_time, t.name as turf_name, t.facility_type
+             s.date, s.start_time, s.end_time, s.price as slot_price, t.name as turf_name, t.facility_type
       FROM bookings b
       JOIN users u ON b.user_id = u.id
       JOIN slots s ON b.slot_id = s.id
@@ -233,6 +233,11 @@ async function approveBookingById({ bookingId, io, adminIdentifier = 'admin' }) 
 
     // 3. Send WhatsApp Confirmation Entry Pass (with QR Code) to Customer
     if (b.customer_phone) {
+      const { timeToMinutes, getExtraHourDiscountAmount } = require('../utils/slotOverlap');
+      const durMins = Math.max(60, timeToMinutes(b.end_time) - timeToMinutes(b.start_time));
+      const extraPerHr = await getExtraHourDiscountAmount();
+      const multiHourDiscount = Math.floor(Math.max(0, durMins - 60) / 60) * extraPerHr;
+
       whatsappService.sendBookingConfirmationTicket({
         phone: b.customer_phone,
         bookingId: bookingCode,
@@ -244,6 +249,7 @@ async function approveBookingById({ bookingId, io, adminIdentifier = 'admin' }) 
         utrNumber: b.utr_number,
         couponCode: b.coupon_code || null,
         discountAmount: Number(b.discount_amount || 0),
+        multiHourDiscount,
         qrToken: b.qr_token,
       }).catch(err => console.error('[WHATSAPP CONFIRM ERROR]', err.message));
     }
@@ -318,7 +324,7 @@ async function rejectBookingById({ bookingId, io, adminIdentifier = 'admin', rea
   try {
     const query = `
       SELECT b.*, u.name as customer_name, u.email as customer_email, u.phone as customer_phone,
-             s.date, s.start_time, s.end_time, t.name as turf_name, t.facility_type
+             s.date, s.start_time, s.end_time, s.price as slot_price, t.name as turf_name, t.facility_type
       FROM bookings b
       JOIN users u ON b.user_id = u.id
       JOIN slots s ON b.slot_id = s.id

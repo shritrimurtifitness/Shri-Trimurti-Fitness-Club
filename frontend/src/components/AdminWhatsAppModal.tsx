@@ -35,7 +35,27 @@ interface BookingInfo {
   remainingAmount?: number;
   couponCode?: string | null;
   discountAmount?: number;
+  multiHourDiscount?: number;
   rawStatus?: string;
+}
+
+function parseSlotDurationMinutes(timeSlot: string): number {
+  const parts = String(timeSlot || "").split(/\s*[-–]\s*/);
+  if (parts.length < 2) return 60;
+  const toMins = (str: string): number | null => {
+    const m = str.trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+    if (!m) return null;
+    let h = parseInt(m[1], 10);
+    const min = parseInt(m[2], 10);
+    const ampm = m[3]?.toUpperCase();
+    if (ampm === "PM" && h < 12) h += 12;
+    if (ampm === "AM" && h === 12) h = 0;
+    return h * 60 + min;
+  };
+  const start = toMins(parts[0]);
+  const end = toMins(parts[1]);
+  if (start === null || end === null || end <= start) return 60;
+  return end - start;
 }
 
 interface Props {
@@ -53,6 +73,7 @@ export default function AdminWhatsAppModal({ isOpen, onClose, booking }: Props) 
   const [customText, setCustomText] = useState("");
   const [copied, setCopied] = useState(false);
   const [mapUrl, setMapUrl] = useState(ARENA_DEFAULT_MAP_URL);
+  const [extraHrDiscount, setExtraHrDiscount] = useState(100);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -60,8 +81,12 @@ export default function AdminWhatsAppModal({ isOpen, onClose, booking }: Props) 
     api
       .get("/settings/contact")
       .then((res) => {
-        if (active && res.data?.google_maps_url) {
+        if (!active) return;
+        if (res.data?.google_maps_url) {
           setMapUrl(res.data.google_maps_url);
+        }
+        if (res.data?.multi_hour_discount_per_hour !== undefined && res.data?.multi_hour_discount_per_hour !== null) {
+          setExtraHrDiscount(Math.max(0, Number(res.data.multi_hour_discount_per_hour) || 0));
         }
       })
       .catch(() => {});
@@ -71,6 +96,12 @@ export default function AdminWhatsAppModal({ isOpen, onClose, booking }: Props) 
   }, [isOpen]);
 
   if (!booking) return null;
+
+  const slotDurationMins = parseSlotDurationMinutes(booking.timeSlot);
+  const computedMultiHourDiscount =
+    booking.multiHourDiscount !== undefined
+      ? booking.multiHourDiscount
+      : Math.floor(Math.max(0, slotDurationMins - 60) / 60) * extraHrDiscount;
 
   const confirmMsg = generateAdminBookingConfirmMessage({
     customerName: booking.customerName,
@@ -83,6 +114,7 @@ export default function AdminWhatsAppModal({ isOpen, onClose, booking }: Props) 
     remainingAmount: booking.remainingAmount,
     couponCode: booking.couponCode,
     discountAmount: booking.discountAmount,
+    multiHourDiscount: computedMultiHourDiscount,
     mapUrl,
   });
 

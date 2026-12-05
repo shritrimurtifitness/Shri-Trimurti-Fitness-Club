@@ -193,6 +193,7 @@ router.post('/', bookingLimiter, async (req, res) => {
     const slotCount = Math.max(1, Math.floor(slotDurationMins / 60));
 
     // Continuous back-to-back extension discount (₹100 off if same user already has an adjacent active booking)
+    const extraHourDiscount = await getExtraHourDiscountAmount();
     const hasAdjacent = await hasAdjacentSameUserBooking(pool, {
       userId,
       customerPhone: phone10,
@@ -203,9 +204,11 @@ router.post('/', bookingLimiter, async (req, res) => {
       tableNumber: slot.table_number || 1,
     });
     if (hasAdjacent && slotDurationMins >= 60) {
-      const extraHourDiscount = await getExtraHourDiscountAmount();
       totalAmount = Math.max(0, totalAmount - extraHourDiscount);
     }
+    const multiHourDiscount =
+      (Math.floor(Math.max(0, slotDurationMins - 60) / 60) * extraHourDiscount) +
+      (hasAdjacent && slotDurationMins >= 60 ? extraHourDiscount : 0);
 
     // Validate optional coupon code (Admin manual booking or API booking)
     let appliedCoupon = null;
@@ -293,6 +296,7 @@ router.post('/', bookingLimiter, async (req, res) => {
         paymentMethod: effectivePaymentMode,
         couponCode: appliedCoupon ? appliedCoupon.code : null,
         discountAmount: couponDiscount,
+        multiHourDiscount,
         qrToken: booking.rows[0].qr_token,
       }).catch(err => console.error('[MANUAL BOOKING WHATSAPP CONFIRM ERROR]', err.message));
 

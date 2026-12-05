@@ -89,6 +89,7 @@ export function generateAdminBookingConfirmMessage({
   remainingAmount,
   couponCode,
   discountAmount,
+  multiHourDiscount = 0,
   mapUrl = ARENA_DEFAULT_MAP_URL
 }: {
   customerName: string;
@@ -101,10 +102,12 @@ export function generateAdminBookingConfirmMessage({
   remainingAmount?: number;
   couponCode?: string | null;
   discountAmount?: number;
+  multiHourDiscount?: number;
   mapUrl?: string;
 }): string {
   const passId = (bookingId || "").slice(0, 8).toUpperCase();
   const discountNum = Number(discountAmount || 0);
+  const multiHrNum = Number(multiHourDiscount || 0);
   const finalPayable = Math.max(0, totalPrice - discountNum);
   const dueAmount = remainingAmount !== undefined ? Number(remainingAmount) : Math.max(0, finalPayable - paidAmount);
 
@@ -114,6 +117,9 @@ export function generateAdminBookingConfirmMessage({
   msg += `🏟️ *Facility:* ${facilityName}\n`;
   msg += `📅 *Date:* ${date}\n`;
   msg += `⏰ *Slot:* ${timeSlot}\n`;
+  if (multiHrNum > 0) {
+    msg += `⏱️ *Multi-Hour Discount:* -₹${multiHrNum}\n`;
+  }
   if (couponCode && discountNum > 0) {
     msg += `🎟️ *Coupon Applied:* ${couponCode} (-₹${discountNum})\n`;
   }
