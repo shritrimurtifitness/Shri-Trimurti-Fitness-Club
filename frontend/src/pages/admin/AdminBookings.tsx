@@ -841,10 +841,13 @@ export default function AdminBookings() {
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4">
-          <div className="bg-card border border-border rounded-xl p-6 w-full max-w-md shadow-turf">
-            <h3 className="font-heading font-semibold text-lg text-foreground mb-4">Create Manual Booking</h3>
-            <form onSubmit={handleCreateBooking} className="space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-card border border-border rounded-xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden shadow-turf">
+            <div className="shrink-0 px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4 border-b border-border/60">
+              <h3 className="font-heading font-semibold text-lg text-foreground">Create Manual Booking</h3>
+            </div>
+            <form onSubmit={handleCreateBooking} className="flex flex-col flex-1 min-h-0">
+              <div className="flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 space-y-3 sm:space-y-4">
               <div>
                 <label className="text-sm text-muted-foreground block mb-1">Customer Name</label>
                 <Input value={bName} onChange={e => setBName(e.target.value)} required className="bg-background" />
@@ -880,7 +883,7 @@ export default function AdminBookings() {
                     <button
                       type="button"
                       onClick={() => setBStartInterval("00")}
-                      className={`h-9 rounded-md text-xs font-bold border transition-all ${
+                      className={`h-9 px-1.5 rounded-md text-[11px] sm:text-xs font-bold border transition-all whitespace-nowrap ${
                         bStartInterval === "00"
                           ? "border-primary bg-primary/15 text-primary"
                           : "border-border bg-background text-muted-foreground"
@@ -891,7 +894,7 @@ export default function AdminBookings() {
                     <button
                       type="button"
                       onClick={() => setBStartInterval("30")}
-                      className={`h-9 rounded-md text-xs font-bold border transition-all ${
+                      className={`h-9 px-1.5 rounded-md text-[11px] sm:text-xs font-bold border transition-all whitespace-nowrap ${
                         bStartInterval === "30"
                           ? "border-primary bg-primary/15 text-primary"
                           : "border-border bg-background text-muted-foreground"
@@ -1021,8 +1024,9 @@ export default function AdminBookings() {
                     </div>
                   )}
                 </div>
+              </div>
 
-              <div className="flex gap-3 pt-2">
+              <div className="shrink-0 flex gap-3 px-4 py-3 sm:px-6 sm:py-4 border-t border-border/60 bg-card">
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>
                 <Button type="submit" className="flex-1 bg-gradient-turf text-primary-foreground font-semibold">Confirm Booking</Button>
               </div>
