@@ -671,6 +671,140 @@ If this is a mistake or typo, please contact our tournament desk immediately at 
   }
 }
 
+/**
+ * Builds and dispatches today's booking schedule digest to all configured Admin WhatsApp numbers.
+ * Protected against duplicate sends per day using Redis key `admin:daily_digest:YYYY-MM-DD`.
+ */
+async function sendDailyBookingDigestToAdmins({ force = false, targetDate = null } = {}) {
+  const cache = require('../config/cache');
+  const { formatTime12h } = require('../utils/phone');
+
+  const dateStr = targetDate && /^\d{4}-\d{2}-\d{2}$/.test(String(targetDate))
+    ? String(targetDate)
+    : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+  const lockKey = `admin:daily_digest:${dateStr}`;
+  if (!force) {
+    try {
+      const alreadySent = await cache.get(lockKey);
+      if (alreadySent) {
+        return { success: true, skipped: true, reason: `Digest already sent for ${dateStr}`, date: dateStr };
+      }
+    } catch {}
+  }
+
+  const res = await pool.query(`
+    SELECT b.id, b.status, b.payment_status, b.paid_amount, b.remaining_amount, b.payment_mode,
+           s.start_time, s.end_time, s.price as slot_price, s.table_number,
+           t.name as facility_name, t.facility_type,
+           u.name as customer_name, u.phone as customer_phone
+    FROM bookings b
+    JOIN slots s ON b.slot_id = s.id
+    JOIN turfs t ON s.turf_id = t.id
+    JOIN users u ON b.user_id = u.id
+    WHERE s.date = $1::date
+      AND b.status NOT IN ('cancelled', 'rejected')
+    ORDER BY s.start_time ASC, t.name ASC
+  `, [dateStr]);
+
+  const rows = res.rows;
+  const dateObj = new Date(`${dateStr}T00:00:00+05:30`);
+  const dateLabel = dateObj.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  });
+
+  let totalAmount = 0;
+  let totalPaid = 0;
+  let totalDue = 0;
+  let confirmedCount = 0;
+  let pendingCount = 0;
+
+  const lineItems = rows.map((b, idx) => {
+    const paid = Number(b.paid_amount || 0);
+    const due = Number(b.remaining_amount || 0);
+    const bookingTotal = paid + due > 0 ? paid + due : Number(b.slot_price || 0);
+
+    totalAmount += bookingTotal;
+    totalPaid += paid;
+    totalDue += due;
+    if (b.status === 'confirmed') confirmedCount += 1;
+    else pendingCount += 1;
+
+    const sport = b.facility_name || b.facility_type || 'Turf';
+    const tbl = Number(b.table_number) > 1 ? ` #${b.table_number}` : '';
+    const timeRange = `${formatTime12h(b.start_time)}-${formatTime12h(b.end_time)}`;
+    const player = b.customer_name || 'Player';
+    const phoneSuffix = b.customer_phone ? ` ${b.customer_phone}` : '';
+    const statusTag = b.status === 'pending_verification'
+      ? `Verify UPI ₹${bookingTotal}`
+      : due > 0
+        ? `Due ₹${due}`
+        : `Paid ₹${bookingTotal}`;
+
+    return `${idx + 1}) ${timeRange} ${sport}${tbl} - ${player}${phoneSuffix} (${statusTag})`;
+  });
+
+  const summaryText = rows.length === 0
+    ? '0 Bookings | No bookings scheduled for today yet'
+    : `${rows.length} Booking${rows.length === 1 ? '' : 's'} (${confirmedCount} Confirmed${pendingCount > 0 ? `, ${pendingCount} Verify` : ''}) | Total: ₹${totalAmount} | Paid: ₹${totalPaid} | Due at Turf: ₹${totalDue}`;
+
+  let bookingsText = 'No bookings scheduled for today yet.';
+  if (lineItems.length > 0) {
+    const maxLen = 920;
+    let built = '';
+    let included = 0;
+    for (const item of lineItems) {
+      const candidate = built ? `${built} | ${item}` : item;
+      if (candidate.length > maxLen) break;
+      built = candidate;
+      included += 1;
+    }
+    const remainingCount = lineItems.length - included;
+    bookingsText = remainingCount > 0
+      ? `${built} | +${remainingCount} more on dashboard`
+      : built;
+  }
+
+  const fallbackText =
+`☀️ *MORNING BOOKING DIGEST — ${dateLabel}*
+
+📊 *Summary:* ${summaryText}
+
+📋 *Today's Schedule:*
+${lineItems.length > 0 ? lineItems.join('\n') : 'No bookings scheduled for today yet.'}`;
+
+  const adminPhones = getAdminNotificationPhones();
+  const results = [];
+  for (const adminPhone of adminPhones) {
+    const r = await whatsappService.sendAdminDailyBookingSummary({
+      phone: adminPhone,
+      dateLabel,
+      summaryText,
+      bookingsText,
+      fallbackText,
+    });
+    results.push({ phone: adminPhone, ...r });
+  }
+
+  const anySent = results.some((r) => r.success);
+  if (anySent) {
+    try {
+      await cache.set(lockKey, 'sent', 86400);
+    } catch {}
+  }
+
+  return {
+    success: anySent || adminPhones.length === 0,
+    date: dateStr,
+    bookingsCount: rows.length,
+    summaryText,
+    results,
+  };
+}
+
 module.exports = {
   DEFAULT_ADMIN_NOTIFICATION_PHONE,
   generateAdminActionToken,
@@ -682,4 +816,5 @@ module.exports = {
   approveBookingById,
   rejectBookingById,
   renderAdminResultHtml,
+  sendDailyBookingDigestToAdmins,
 };

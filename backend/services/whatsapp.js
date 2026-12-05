@@ -817,6 +817,47 @@ For rebooking or refund queries, please call +91 9595153006 or visit https://shr
   });
 }
 
+/**
+ * Sends the daily morning booking digest to an admin phone using the approved
+ * Meta utility template (guaranteed 24/7 delivery), with plain-text fallback.
+ */
+async function sendAdminDailyBookingSummary({
+  phone,
+  dateLabel,
+  summaryText,
+  bookingsText,
+  fallbackText,
+}) {
+  const tplName = process.env.ADMIN_DAILY_DIGEST_TEMPLATE || 'admin_daily_booking_summary';
+  const sanitizeParam = (str, maxLen = 950) =>
+    String(str || 'None')
+      .replace(/[\r\n\t]+/g, ' ')
+      .replace(/ {2,}/g, ' ')
+      .trim()
+      .slice(0, maxLen) || 'None';
+
+  const tplRes = await sendWhatsAppMessage({
+    phone,
+    template_name: tplName,
+    params: [
+      sanitizeParam(dateLabel, 60),
+      sanitizeParam(summaryText, 300),
+      sanitizeParam(bookingsText, 950),
+    ],
+    languageCode: 'en',
+  });
+
+  if (tplRes && tplRes.success) {
+    return tplRes;
+  }
+
+  console.warn(`[WHATSAPP DAILY DIGEST] Template ${tplName} failed for ${phone}, falling back to plain text.`);
+  return sendTextMessage({
+    to: phone,
+    text: fallbackText,
+  });
+}
+
 module.exports = {
   normalizePhone,
   sendTextMessage,
@@ -827,6 +868,7 @@ module.exports = {
   sendBookingSubmittedReceipt,
   sendBookingConfirmationTicket,
   sendBookingCancellationNotice,
+  sendAdminDailyBookingSummary,
   sendAuthOtpMessage,
   sendMissedCallNotification,
   markMessageAsRead,

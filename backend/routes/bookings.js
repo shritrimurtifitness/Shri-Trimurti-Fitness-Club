@@ -1562,4 +1562,36 @@ router.post('/:id/verify-upi', authMiddleware, async (req, res) => {
   }
 });
 
+// Cron / Admin trigger: Send today's booking schedule digest to Admin WhatsApp numbers
+async function handleDailyDigestTrigger(req, res) {
+  try {
+    const expectedSecret = process.env.CRON_SECRET || process.env.JWT_SECRET;
+    const providedSecret = req.headers['x-cron-secret'] || req.query.secret || req.body?.secret;
+
+    let authorized = Boolean(expectedSecret && providedSecret && String(providedSecret) === String(expectedSecret));
+    if (!authorized && req.headers.authorization?.startsWith('Bearer ')) {
+      try {
+        const jwt = require('jsonwebtoken');
+        const decoded = jwt.verify(req.headers.authorization.split(' ')[1], process.env.JWT_SECRET);
+        if (decoded && decoded.id) authorized = true;
+      } catch {}
+    }
+
+    if (!authorized) {
+      return res.status(401).json({ error: 'Unauthorized cron trigger' });
+    }
+
+    const force = String(req.query.force || req.body?.force || '') === 'true';
+    const targetDate = req.query.date || req.body?.date || null;
+    const result = await adminBookingService.sendDailyBookingDigestToAdmins({ force, targetDate });
+    return res.json(result);
+  } catch (err) {
+    console.error('[DAILY DIGEST ROUTE ERROR]', err);
+    return res.status(500).json({ error: 'Server error: ' + err.message });
+  }
+}
+
+router.get('/admin/daily-digest', handleDailyDigestTrigger);
+router.post('/admin/daily-digest', handleDailyDigestTrigger);
+
 module.exports = router;
