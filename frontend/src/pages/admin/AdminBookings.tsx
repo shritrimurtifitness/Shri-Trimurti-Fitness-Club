@@ -49,6 +49,8 @@ export default function AdminBookings() {
   const [bPaidAmount, setBPaidAmount] = useState<number>(0);
   const [bPayMode, setBPayMode] = useState<"pay_at_turf" | "cash" | "upi">("pay_at_turf");
   const [bAppliedCoupon, setBAppliedCoupon] = useState<AppliedAdminCoupon | null>(null);
+  const [bStartInterval, setBStartInterval] = useState<"00" | "30">("00");
+  const [bDuration, setBDuration] = useState<60 | 90 | 120 | 180>(60);
 
   const selectedSlotObj = bSlots.find((s) => s.id === selectedSlot);
   const selectedSlotPrice = Number(selectedSlotObj?.price || 0);
@@ -70,6 +72,37 @@ export default function AdminBookings() {
     setSelectedSlot("");
     const loadSlots = async () => {
       try {
+        if (bStartInterval === "30" || bDuration !== 60) {
+          const flexRes = await api.get(
+            `/slots/flexible-options?date=${bDate}&facility_type=${bFacility}&duration=${bDuration}&interval=30`
+          );
+          if (flexRes.data?.is_closed) {
+            toast.error(flexRes.data.reason || "Bookings are blocked for this date");
+            setBSlots([]);
+            return;
+          }
+          const opts = Array.isArray(flexRes.data?.options) ? flexRes.data.options : [];
+          const filteredOpts = opts.filter((o: any) =>
+            bStartInterval === "30" ? o.is_half_hour : !o.is_half_hour
+          );
+          setBSlots(
+            filteredOpts.map((o: any) => ({
+              id: `custom_${o.start_time}_${o.end_time}`,
+              start_time: o.start_time,
+              end_time: o.end_time,
+              price: o.price,
+              facility_name: flexRes.data.facility_name,
+              customRange: {
+                turf_id: flexRes.data.turf_id,
+                date: bDate,
+                start_time: o.start_time,
+                end_time: o.end_time,
+              },
+            }))
+          );
+          return;
+        }
+
         const res = await api.get(`/slots?date=${bDate}&facility_type=${bFacility}`);
         if (!Array.isArray(res.data)) {
           if (res.data?.is_closed) {
@@ -98,21 +131,36 @@ export default function AdminBookings() {
       }
     };
     loadSlots();
-  }, [bDate, bFacility, showModal]);
+  }, [bDate, bFacility, bStartInterval, bDuration, showModal]);
 
   const handleCreateBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSlot || !bName || !bPhone) return toast.error("Fill all fields");
     try {
-      await api.post('/bookings', {
-        name: bName,
-        phone: bPhone,
-        slot_id: selectedSlot,
-        paid_amount: Number(bPaidAmount) || 0,
-        is_manual: true,
-        payment_method: bPayMode,
-        ...(bAppliedCoupon ? { coupon_code: bAppliedCoupon.code } : {})
-      });
+      const payload = selectedSlotObj?.customRange
+        ? {
+            name: bName,
+            phone: bPhone,
+            turf_id: selectedSlotObj.customRange.turf_id,
+            date: selectedSlotObj.customRange.date,
+            start_time: selectedSlotObj.customRange.start_time,
+            end_time: selectedSlotObj.customRange.end_time,
+            paid_amount: Number(bPaidAmount) || 0,
+            is_manual: true,
+            payment_method: bPayMode,
+            ...(bAppliedCoupon ? { coupon_code: bAppliedCoupon.code } : {})
+          }
+        : {
+            name: bName,
+            phone: bPhone,
+            slot_id: selectedSlot,
+            paid_amount: Number(bPaidAmount) || 0,
+            is_manual: true,
+            payment_method: bPayMode,
+            ...(bAppliedCoupon ? { coupon_code: bAppliedCoupon.code } : {})
+          };
+
+      await api.post('/bookings', payload);
       toast.success("Booking created!");
       setShowModal(false);
       setBPaidAmount(0); // Reset
@@ -823,6 +871,48 @@ export default function AdminBookings() {
                     placeholder="Booking Date"
                     fromDate={startOfDay(new Date())}
                   />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">Start Interval</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setBStartInterval("00")}
+                      className={`h-9 rounded-md text-xs font-bold border transition-all ${
+                        bStartInterval === "00"
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-background text-muted-foreground"
+                      }`}
+                    >
+                      :00 Hour
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBStartInterval("30")}
+                      className={`h-9 rounded-md text-xs font-bold border transition-all ${
+                        bStartInterval === "30"
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-background text-muted-foreground"
+                      }`}
+                    >
+                      :30 Half-Hr
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">Duration</label>
+                  <select
+                    value={bDuration}
+                    onChange={e => setBDuration(Number(e.target.value) as 60 | 90 | 120 | 180)}
+                    className="w-full border border-border bg-background rounded-md h-9 px-2.5 text-xs font-semibold"
+                  >
+                    <option value={60}>1 Hour</option>
+                    <option value={90}>1.5 Hours</option>
+                    <option value={120}>2 Hours</option>
+                    <option value={180}>3 Hours</option>
+                  </select>
                 </div>
               </div>
               <div>

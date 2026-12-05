@@ -44,6 +44,8 @@ export default function BookingPage() {
   const [facility, setFacility] = useState<FacilityType>(preselected || "");
   const [selectedDate, setSelectedDate] = useState<Date>();
   const [groupedSlots, setGroupedSlots] = useState<{ time: string, price: number, slots: any[], availableSlots: any[], isAvailable: boolean, isTournamentBlocked?: boolean }[]>([]);
+  const [startInterval, setStartInterval] = useState<"00" | "30">("00");
+  const [durationMins, setDurationMins] = useState<60 | 90 | 120 | 180>(60);
   const [selectedSlotGroup, setSelectedSlotGroup] = useState<any | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<any | null>(null);
   const [name, setName] = useState(() => {
@@ -227,9 +229,15 @@ export default function BookingPage() {
     setStep("date");
   };
 
-  const handleDateSelect = async (date: Date | undefined) => {
+  const handleDateSelect = async (
+    date: Date | undefined,
+    intervalOverride?: "00" | "30",
+    durationOverride?: 60 | 90 | 120 | 180
+  ) => {
     if (!date) return;
     setSelectedDate(date);
+    const activeInterval = intervalOverride ?? startInterval;
+    const activeDuration = durationOverride ?? durationMins;
     try {
       const formattedDate = format(date, "yyyy-MM-dd");
       const currentTurf = allFacilities.find(f => f.facility_type === facility);
@@ -265,6 +273,70 @@ export default function BookingPage() {
 
       // If tournament exists with specific daily hours, track it so we render the banner and block only its hours
       setBlockingTournament(activeTournament || null);
+
+      const useFlexibleApi = !isTableSport && (activeInterval === "30" || activeDuration !== 60);
+
+      if (useFlexibleApi) {
+        const flexRes = await api.get(
+          `/slots/flexible-options?date=${formattedDate}&facility_type=${facility}&duration=${activeDuration}&interval=30`
+        );
+        if (flexRes.data && flexRes.data.is_closed) {
+          setIsArenaClosed(true);
+          setClosureReason(flexRes.data.reason || "Arena is closed for administrative reasons.");
+          setRangeBlockInfo(
+            flexRes.data.is_range_blocked
+              ? {
+                  from_date: flexRes.data.from_date,
+                  end_date: flexRes.data.end_date,
+                  reason: flexRes.data.reason || "Bookings are temporarily paused.",
+                }
+              : null
+          );
+          setGroupedSlots([]);
+          setSelectedSlotGroup(null);
+          setSelectedSlot(null);
+          setStep("slot");
+          return;
+        }
+
+        setIsArenaClosed(false);
+        setRangeBlockInfo(null);
+
+        const options = Array.isArray(flexRes.data?.options) ? flexRes.data.options : [];
+        const filteredOpts = options.filter((o: any) =>
+          activeInterval === "30" ? o.is_half_hour : !o.is_half_hour
+        );
+
+        const flexGroups = filteredOpts.map((opt: any) => {
+          const time = `${formatTime12Hour(opt.start_time)} – ${formatTime12Hour(opt.end_time)}`;
+          const virtualSlot = {
+            id: `custom_${opt.start_time}_${opt.end_time}`,
+            start_time: opt.start_time,
+            end_time: opt.end_time,
+            price: opt.price,
+            customRange: {
+              turf_id: flexRes.data.turf_id,
+              date: formattedDate,
+              start_time: opt.start_time,
+              end_time: opt.end_time,
+            },
+          };
+          return {
+            time,
+            price: Number(opt.price),
+            slots: [virtualSlot],
+            availableSlots: [virtualSlot],
+            isAvailable: true,
+            isTournamentBlocked: false,
+          };
+        });
+
+        setGroupedSlots(flexGroups);
+        setSelectedSlotGroup(null);
+        setSelectedSlot(null);
+        setStep("slot");
+        return;
+      }
 
       const response = await api.get(`/slots?date=${formattedDate}&facility_type=${facility}`);
 
@@ -629,15 +701,30 @@ export default function BookingPage() {
         ? Math.min(loyaltyStatus.spendable_balance, Math.max(0, (basePrice - couponDiscount) - 300))
         : 0;
 
-      const res = await api.post('/bookings/submit-upi', {
-        name,
-        phone,
-        email,
-        slot_id: selectedSlot.id,
-        utr_number: utrNumber.trim(),
-        coupon_code: appliedCoupon ? appliedCoupon.code : undefined,
-        coins_redeemed: (redeemCoins && maxRedeemableCoins > 0) ? maxRedeemableCoins : 0,
-      });
+      const bookingPayload = selectedSlot.customRange
+        ? {
+            name,
+            phone,
+            email,
+            turf_id: selectedSlot.customRange.turf_id,
+            date: selectedSlot.customRange.date,
+            start_time: selectedSlot.customRange.start_time,
+            end_time: selectedSlot.customRange.end_time,
+            utr_number: utrNumber.trim(),
+            coupon_code: appliedCoupon ? appliedCoupon.code : undefined,
+            coins_redeemed: (redeemCoins && maxRedeemableCoins > 0) ? maxRedeemableCoins : 0,
+          }
+        : {
+            name,
+            phone,
+            email,
+            slot_id: selectedSlot.id,
+            utr_number: utrNumber.trim(),
+            coupon_code: appliedCoupon ? appliedCoupon.code : undefined,
+            coins_redeemed: (redeemCoins && maxRedeemableCoins > 0) ? maxRedeemableCoins : 0,
+          };
+
+      const res = await api.post('/bookings/submit-upi', bookingPayload);
 
       if (res.data.success) {
         try {
@@ -861,6 +948,70 @@ export default function BookingPage() {
                     <button onClick={() => setStep("date")} className="ml-2 text-primary hover:underline text-sm">Change</button>
                   </p>
                 </div>
+
+                {!isTableSport && !isArenaClosed && !(blockingTournament && blockingTournament.is_full_day) && (
+                  <div className="mb-6 flex flex-col sm:flex-row items-center justify-center gap-3 p-3 rounded-2xl bg-card border border-border/80">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-1">Start:</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStartInterval("00");
+                          if (selectedDate) handleDateSelect(selectedDate, "00", durationMins);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                          startInterval === "00"
+                            ? "bg-primary text-primary-foreground shadow-sm"
+                            : "bg-secondary/60 text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        On the Hour (:00)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStartInterval("30");
+                          if (selectedDate) handleDateSelect(selectedDate, "30", durationMins);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                          startInterval === "30"
+                            ? "bg-primary text-primary-foreground shadow-sm"
+                            : "bg-secondary/60 text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Half-Hour (:30)
+                      </button>
+                    </div>
+
+                    <div className="h-4 w-px bg-border hidden sm:block" />
+
+                    <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-1">Duration:</span>
+                      {([
+                        { mins: 60, label: "1 hr" },
+                        { mins: 90, label: "1.5 hrs" },
+                        { mins: 120, label: "2 hrs" },
+                        { mins: 180, label: "3 hrs" },
+                      ] as const).map((d) => (
+                        <button
+                          key={d.mins}
+                          type="button"
+                          onClick={() => {
+                            setDurationMins(d.mins);
+                            if (selectedDate) handleDateSelect(selectedDate, startInterval, d.mins);
+                          }}
+                          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                            durationMins === d.mins
+                              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                              : "bg-secondary/60 text-muted-foreground hover:text-foreground border border-transparent"
+                          }`}
+                        >
+                          {d.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                   {/* Tournament Informational Banner (when slots are partially open) */}
                   {blockingTournament && !blockingTournament.is_full_day && (

@@ -22,6 +22,14 @@ const {
   findFacilityByRef,
   detectSportFromText,
 } = require('../utils/sportMeta');
+const {
+  getFlexibleStartOptions,
+  findOrCreateBookableSlot,
+  calculateRangePrice,
+  hasOverlappingBooking,
+  timeToMinutes,
+  minutesToTimeStr,
+} = require('../utils/slotOverlap');
 
 // In-memory session tracking for WhatsApp booking flow
 // Key: phone number -> { state, slotId, turfId, turfName, date, timeStr, price, userName, createdAt }
@@ -120,6 +128,37 @@ function parseNaturalDate(text) {
 }
 
 /**
+ * Parses natural time ranges like "2:30 to 3:30", "1:30 - 3:30", "14:30 to 15:30".
+ */
+function parseNaturalTimeRange(text) {
+  if (!text) return null;
+  const match = String(text).match(
+    /(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?\s*(?:to|-|–)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?/i
+  );
+  if (!match) return null;
+
+  const to24hMin = (hStr, mStr, mer, fallbackMer) => {
+    let h = parseInt(hStr, 10);
+    const m = parseInt(mStr || '0', 10);
+    const ap = (mer || fallbackMer || '').toLowerCase();
+    if (ap === 'pm' && h < 12) h += 12;
+    else if (ap === 'am' && h === 12) h = 0;
+    else if (!ap && h >= 1 && h <= 4) h += 12; // Assume afternoon for 1-4 without AM/PM
+    return h * 60 + m;
+  };
+
+  const endMer = match[6] || match[3] || '';
+  const startMin = to24hMin(match[1], match[2], match[3], endMer);
+  const endMin = to24hMin(match[4], match[5], match[6], match[3]);
+  if (endMin <= startMin || startMin < 0 || endMin > 24 * 60) return null;
+
+  return {
+    startTime: minutesToTimeStr(startMin),
+    endTime: minutesToTimeStr(endMin),
+  };
+}
+
+/**
  * Detects whether the user's message mentions a specific session / time band
  * Returns 'morning' | 'afternoon' | 'night' | null
  */
@@ -155,6 +194,37 @@ function parseTimeBand(text) {
     return 'night';
   }
   return null;
+}
+
+/**
+ * Parses natural time ranges like "2:30 to 3:30", "1:30 - 3:30", "14:30 to 15:30".
+ */
+function parseNaturalTimeRange(text) {
+  if (!text) return null;
+  const match = String(text).match(
+    /(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?\s*(?:to|-|–)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?/i
+  );
+  if (!match) return null;
+
+  const to24hMin = (hStr, mStr, mer, fallbackMer) => {
+    let h = parseInt(hStr, 10);
+    const m = parseInt(mStr || '0', 10);
+    const ap = (mer || fallbackMer || '').toLowerCase();
+    if (ap === 'pm' && h < 12) h += 12;
+    else if (ap === 'am' && h === 12) h = 0;
+    else if (!ap && h >= 1 && h <= 4) h += 12; // Assume afternoon for 1-4 without AM/PM
+    return h * 60 + m;
+  };
+
+  const endMer = match[6] || match[3] || '';
+  const startMin = to24hMin(match[1], match[2], match[3], endMer);
+  const endMin = to24hMin(match[4], match[5], match[6], match[3]);
+  if (endMin <= startMin || startMin < 0 || endMin > 24 * 60) return null;
+
+  return {
+    startTime: minutesToTimeStr(startMin),
+    endTime: minutesToTimeStr(endMin),
+  };
 }
 
 /**
@@ -296,85 +366,41 @@ async function getAvailableSlotsForDate(facilityRef = 'cricket', targetDate = nu
       }
     }
 
-    // 4. Ensure slots are generated for this date
-    try {
-      await pool.query('SELECT generate_daily_slots($1, $2)', [dateToQuery, turf.id]);
-    } catch {
-      // Ignore if function already populated
-    }
+    // 4. Generate available :00 and :30 1-hour windows using true time-overlap engine
+    const allOptions = await getFlexibleStartOptions({
+      turf,
+      date: dateToQuery,
+      durationMinutes: 60,
+      intervalMinutes: 30,
+      tableNumber: 1,
+    });
 
-    // 5. Query vacant slots for the date
-    let bandSqlClause = '';
-    if (timeBand === 'morning') {
-      bandSqlClause = "AND s.start_time < '12:00:00'";
-    } else if (timeBand === 'afternoon') {
-      bandSqlClause = "AND s.start_time >= '12:00:00' AND s.start_time < '18:00:00'";
-    } else if (timeBand === 'night') {
-      bandSqlClause = "AND s.start_time >= '18:00:00'";
-    }
-
-    const query = `
-      SELECT s.id, s.start_time, s.end_time, s.price, s.date, s.table_number
-      FROM slots s
-      JOIN turfs t ON s.turf_id = t.id
-      WHERE s.turf_id = $1
-        AND s.date = $2
-        AND s.is_available = true
-        AND ($4 = false OR s.end_time > $3)
-        ${bandSqlClause}
-        AND NOT EXISTS (
-          SELECT 1 FROM bookings b
-          JOIN slots s_other ON b.slot_id = s_other.id
-          JOIN turfs t_other ON s_other.turf_id = t_other.id
-          WHERE b.status NOT IN ('cancelled', 'rejected')
-            AND s_other.date = s.date
-            AND s_other.start_time = s.start_time
-            AND (
-              s_other.id = s.id
-              OR (t.physical_resource_id IS NOT NULL AND t.physical_resource_id = t_other.physical_resource_id)
-            )
-        )
-      ORDER BY s.start_time ASC, s.table_number ASC NULLS LAST
-    `;
-
-    const slotsRes = await pool.query(query, [turf.id, dateToQuery, nowIST, isToday]);
-
-    const isMultiTable = turf.pricing_model === 'hourly' && Number(turf.table_count || 1) > 1;
-    const rawSlots = slotsRes.rows.map((row) => {
-      const price = parseInt(row.price, 10) || 800;
-      const baseTime = `${formatTime12h(row.start_time)} - ${formatTime12h(row.end_time)}`;
-      const timeLabel = isMultiTable && row.table_number ? `${baseTime} (Table #${row.table_number})` : baseTime;
+    const rawSlots = allOptions.map((opt) => {
+      const startHHmm = opt.start_time.slice(0, 5).replace(':', '');
+      const endHHmm = opt.end_time.slice(0, 5).replace(':', '');
+      const timeLabel = `${formatTime12h(opt.start_time)} - ${formatTime12h(opt.end_time)}`;
       return {
-        id: row.id,
-        start_time: row.start_time,
-        end_time: row.end_time,
-        price,
+        id: `${dateToQuery}_${turf.id}_${startHHmm}_${endHHmm}`,
+        rangeId: `${dateToQuery}_${turf.id}_${startHHmm}_${endHHmm}`,
+        start_time: opt.start_time,
+        end_time: opt.end_time,
+        price: opt.price,
         timeLabel,
-        label: `${timeLabel} (₹${price})`,
+        label: `${timeLabel} (₹${opt.price})`,
       };
     });
 
-    // Exclude tournament slots from available slots
+    const morningCount = rawSlots.filter((s) => s.start_time < '12:00:00').length;
+    const afternoonCount = rawSlots.filter((s) => s.start_time >= '12:00:00' && s.start_time < '18:00:00').length;
+    const nightCount = rawSlots.filter((s) => s.start_time >= '18:00:00').length;
+
     let formattedSlots = rawSlots;
-    if (activeTournament && !activeTournament.is_full_day) {
-      formattedSlots = formattedSlots.filter((s) =>
-        !isSlotInTournament(s.start_time, s.end_time, activeTournament.daily_start_time, activeTournament.daily_end_time)
-      );
-    }
-
-    // Compute session slot counts
-    let morningCount = 0;
-    let afternoonCount = 0;
-    let nightCount = 0;
-
-    if (!timeBand) {
-      morningCount = formattedSlots.filter((s) => s.start_time < '12:00:00').length;
-      afternoonCount = formattedSlots.filter((s) => s.start_time >= '12:00:00' && s.start_time < '18:00:00').length;
-      nightCount = formattedSlots.filter((s) => s.start_time >= '18:00:00').length;
-    } else {
-      if (timeBand === 'morning') morningCount = formattedSlots.length;
-      if (timeBand === 'afternoon') afternoonCount = formattedSlots.length;
-      if (timeBand === 'night') nightCount = formattedSlots.length;
+    if (timeBand === 'morning') {
+      formattedSlots = rawSlots.filter((s) => s.start_time < '12:00:00');
+    } else if (timeBand === 'afternoon') {
+      formattedSlots = rawSlots.filter((s) => s.start_time >= '12:00:00' && s.start_time < '18:00:00');
+    } else if (timeBand === 'night') {
+      formattedSlots = rawSlots.filter((s) => s.start_time >= '18:00:00');
     }
 
     // Dynamic weekend vs weekday pricing
@@ -609,7 +635,34 @@ async function sendDateListMenu({ to, facilityType = 'cricket' }) {
  * Unified helper to route a sport selection (button, list row, or text intent)
  * into direct slots (if date/session provided) or the date picker prompt.
  */
-async function sendSlotsForFacility({ to, facilityRef, naturalDate = null, timeBand = null }) {
+async function sendSlotsForFacility({ to, facilityRef, naturalDate = null, timeBand = null, timeRange = null, userName = '' }) {
+  if (timeRange) {
+    const targetDate = naturalDate || getTodayString();
+    const { turf } = await resolveFacilityMeta(facilityRef);
+    if (turf) {
+      const resolved = await findOrCreateBookableSlot(pool, {
+        turfId: turf.id,
+        date: targetDate,
+        startTime: timeRange.startTime,
+        endTime: timeRange.endTime,
+        tableNumber: 1,
+        isManual: false,
+      });
+      if (resolved.error) {
+        return sendInteractiveButtons({
+          to,
+          headerText: 'Time Slot Unavailable',
+          bodyText: `⚠️ ${resolved.error}\n\nPlease browse other available slots below:`,
+          buttons: [
+            { id: `DATE_${targetDate}_${turf.id}`, title: '🗓️ Check Open Slots' },
+            { id: 'BTN_STAFF', title: '👤 Talk to Desk' },
+          ],
+        });
+      }
+      return initiateSlotBooking({ from: to, slotId: resolved.slot.id, userName });
+    }
+  }
+
   if (naturalDate && timeBand) {
     const result = await getAvailableSlotsForDate(facilityRef, naturalDate, timeBand);
     return sendSlotsListMenu({ to, facilityType: result.turfId || facilityRef, date: naturalDate, timeBand, result });
@@ -767,7 +820,7 @@ ${tournamentAlert}
 /**
  * Sends an interactive list menu displaying available slots for the selected date and time band
  */
-async function sendSlotsListMenu({ to, facilityType = 'cricket', date, timeBand = null, result }) {
+async function sendSlotsListMenu({ to, facilityType = 'cricket', date, timeBand = null, result, page = 1 }) {
   const resolved = result?.sportMeta
     ? { meta: result.sportMeta, refId: result.turfId || facilityType }
     : await resolveFacilityMeta(facilityType);
@@ -842,15 +895,61 @@ async function sendSlotsListMenu({ to, facilityType = 'cricket', date, timeBand 
     });
   }
 
-  const slotsList = result.slots
+  const allSlots = result.slots;
+  const totalSlots = allSlots.length;
+  const currentPage = Math.max(1, Number(page) || 1);
+
+  let pageSlots = [];
+  let hasPrev = false;
+  let hasNext = false;
+
+  if (totalSlots <= 10) {
+    pageSlots = allSlots;
+  } else {
+    // Reserve up to 1-2 rows for Prev / Next pagination so total rows is strictly <= 10 (Meta Cloud API limit)
+    const firstPageSize = 9;
+    if (currentPage === 1) {
+      pageSlots = allSlots.slice(0, firstPageSize);
+      hasNext = totalSlots > firstPageSize;
+    } else {
+      hasPrev = true;
+      const startIdx = firstPageSize + (currentPage - 2) * 8;
+      const remainingAfterStart = totalSlots - startIdx;
+      if (remainingAfterStart <= 9) {
+        pageSlots = allSlots.slice(startIdx, startIdx + 9);
+        hasNext = false;
+      } else {
+        pageSlots = allSlots.slice(startIdx, startIdx + 8);
+        hasNext = true;
+      }
+    }
+  }
+
+  const slotsList = pageSlots
     .map((s) => `• *${s.timeLabel}* (₹${s.price})`)
     .join('\n');
 
-  const rows = result.slots.slice(0, 10).map((s) => ({
-    id: `BOOK_SLOT_${s.id}`,
+  const rows = pageSlots.map((s) => ({
+    id: s.rangeId ? `BOOK_RANGE_${s.rangeId}` : `BOOK_SLOT_${s.id}`,
     title: s.timeLabel.substring(0, 24),
-    description: `₹${s.price} • Tap to Book with UPI`,
+    description: `₹${s.price} • Tap to Book (1 hr or extend)`,
   }));
+
+  const bandKey = timeBand || 'all';
+  if (hasPrev) {
+    rows.push({
+      id: `SLOT_PAGE_${date}_${refId}_${bandKey}_${currentPage - 1}`,
+      title: `⬅️ Previous Slots`,
+      description: `Go back to page ${currentPage - 1}`,
+    });
+  }
+  if (hasNext) {
+    rows.push({
+      id: `SLOT_PAGE_${date}_${refId}_${bandKey}_${currentPage + 1}`,
+      title: `➡️ More Slots (Page ${currentPage + 1})`,
+      description: `View remaining available slots`,
+    });
+  }
 
   const sectionTitle = (timeBand && bandHeaders[timeBand])
     ? bandHeaders[timeBand].substring(0, 24)
@@ -863,15 +962,17 @@ async function sendSlotsListMenu({ to, facilityType = 'cricket', date, timeBand 
     },
   ];
 
+  const pageLabel = totalSlots > 10 ? ` (Page ${currentPage} • ${totalSlots} open)` : '';
+
   return sendInteractiveList({
     to,
     headerText: `${sportEmoji} ${sportName}`.substring(0, 60),
     bodyText:
-`*AVAILABLE ${sportName.toUpperCase()} SLOTS FOR ${dateLabel.toUpperCase()}:*
+`*AVAILABLE ${sportName.toUpperCase()} SLOTS FOR ${dateLabel.toUpperCase()}${pageLabel}:*
 ${timeBand && bandHeaders[timeBand] ? `📌 Session: *${bandHeaders[timeBand]}*\n` : ''}
 ${slotsList}
 
-👉 *Tap "Choose Slot" below to reserve directly on WhatsApp with UPI QR code:*`,
+👉 *Tap "Choose Slot" below to reserve (supports :00 & :30 times):*`,
     buttonTitle: '📅 Choose Slot',
     sections,
     footerText: 'Shri Trimurti Fitness Club',
@@ -914,16 +1015,17 @@ async function initiateSlotBooking({ from, slotId, userName = '' }) {
       });
     }
 
-    // Ensure slot doesn't conflict with existing booking
+    // Ensure slot doesn't overlap any active booking (same turf or shared physical resource)
     const conflict = await pool.query(`
       SELECT b.id FROM bookings b
       JOIN slots sc ON b.slot_id = sc.id
       JOIN turfs tc ON sc.turf_id = tc.id
       WHERE b.status NOT IN ('cancelled', 'rejected')
       AND sc.date = $1
-      AND sc.start_time = $2
-      AND (sc.id = $3 OR (tc.physical_resource_id IS NOT NULL AND tc.physical_resource_id = $4))
-    `, [slot.date, slot.start_time, slot.id, slot.physical_resource_id]);
+      AND sc.start_time < $3::time
+      AND sc.end_time > $2::time
+      AND (sc.turf_id = $4 OR ($5::int IS NOT NULL AND tc.physical_resource_id = $5::int))
+    `, [slot.date, slot.start_time, slot.end_time, slot.turf_id, slot.physical_resource_id || null]);
 
     if (conflict.rows.length > 0) {
       const activeSports = await getActiveFacilities();
@@ -2383,8 +2485,137 @@ Progress: ${loyaltyStatus.current_cycle_bookings} / ${loyaltyStatus.milestone_ta
   }
 
   // ----------------------------------------------------
-  // B. Handle Direct Slot Selection (e.g. BOOK_SLOT_<uuid>)
+  // B. Handle Direct Slot Selection & Flexible Range Selection
   // ----------------------------------------------------
+  if (payload.startsWith('SLOT_PAGE_')) {
+    // Format: SLOT_PAGE_<date>_<turfId>_<band>_<page>
+    const rest = payload.replace('SLOT_PAGE_', '');
+    const parts = rest.split('_');
+    const selectedDate = parts[0];
+    const pageNum = parseInt(parts[parts.length - 1], 10) || 1;
+    const bandRaw = parts[parts.length - 2];
+    const timeBand = bandRaw === 'all' ? null : bandRaw;
+    const facilityRef = parts.slice(1, parts.length - 2).join('_');
+
+    const result = await getAvailableSlotsForDate(facilityRef, selectedDate, timeBand);
+    return sendSlotsListMenu({ to: from, facilityType: result.turfId || facilityRef, date: selectedDate, timeBand, result, page: pageNum });
+  }
+
+  if (payload.startsWith('CONFIRM_RANGE_')) {
+    // Format: CONFIRM_RANGE_<date>_<turfId>_<HHmm>_<HHmm>
+    const rest = payload.replace('CONFIRM_RANGE_', '');
+    const parts = rest.split('_');
+    const selectedDate = parts[0];
+    const endHHmm = parts[parts.length - 1];
+    const startHHmm = parts[parts.length - 2];
+    const turfId = parts.slice(1, parts.length - 2).join('_');
+    const startTime = `${startHHmm.slice(0, 2)}:${startHHmm.slice(2, 4)}:00`;
+    const endTime = `${endHHmm.slice(0, 2)}:${endHHmm.slice(2, 4)}:00`;
+
+    const resolved = await findOrCreateBookableSlot(pool, {
+      turfId,
+      date: selectedDate,
+      startTime,
+      endTime,
+      tableNumber: 1,
+      isManual: false,
+    });
+    if (resolved.error) {
+      return sendInteractiveButtons({
+        to: from,
+        headerText: 'Slot Unavailable',
+        bodyText: `⚠️ ${resolved.error}\n\nPlease choose another slot:`,
+        buttons: [
+          { id: `DATE_${selectedDate}_${turfId}`, title: '🗓️ Check Open Slots' },
+          { id: 'BTN_STAFF', title: '👤 Talk to Desk' },
+        ],
+      });
+    }
+    return initiateSlotBooking({ from, slotId: resolved.slot.id, userName });
+  }
+
+  if (payload.startsWith('BOOK_RANGE_')) {
+    // Format: BOOK_RANGE_<date>_<turfId>_<HHmm>_<HHmm>
+    const rest = payload.replace('BOOK_RANGE_', '');
+    const parts = rest.split('_');
+    const selectedDate = parts[0];
+    const endHHmm = parts[parts.length - 1];
+    const startHHmm = parts[parts.length - 2];
+    const turfId = parts.slice(1, parts.length - 2).join('_');
+    const startTime = `${startHHmm.slice(0, 2)}:${startHHmm.slice(2, 4)}:00`;
+    const endTime = `${endHHmm.slice(0, 2)}:${endHHmm.slice(2, 4)}:00`;
+
+    const turf = await findFacilityByRef(turfId);
+    if (!turf) {
+      return sendTextMessage({ to: from, text: '⚠️ Selected facility could not be found.' });
+    }
+
+    const startMin = timeToMinutes(startTime);
+    const closeMin = (Number(turf.closing_hour) || 23) * 60;
+    const end90 = minutesToTimeStr(startMin + 90);
+    const end120 = minutesToTimeStr(startMin + 120);
+
+    const can90 = (startMin + 90 <= closeMin) && !(await hasOverlappingBooking(pool, {
+      turfId: turf.id, physicalResourceId: turf.physical_resource_id, date: selectedDate, startTime, endTime: end90,
+    }));
+    const can120 = (startMin + 120 <= closeMin) && !(await hasOverlappingBooking(pool, {
+      turfId: turf.id, physicalResourceId: turf.physical_resource_id, date: selectedDate, startTime, endTime: end120,
+    }));
+
+    // If extended durations (1.5h / 2h) are open, let player pick 1 hr vs 1.5 hr vs 2 hr in 1 tap!
+    if (can90 || can120) {
+      const p60 = calculateRangePrice(turf, selectedDate, startTime, endTime);
+      const buttons = [
+        {
+          id: `CONFIRM_RANGE_${selectedDate}_${turf.id}_${startHHmm}_${endHHmm}`,
+          title: `✅ 1 hr (₹${p60})`.slice(0, 20),
+        },
+      ];
+      let detailsLines = `• *1 hr:* ${formatTime12h(startTime)} – ${formatTime12h(endTime)} (₹${p60})`;
+
+      if (can90) {
+        const p90 = calculateRangePrice(turf, selectedDate, startTime, end90);
+        const end90HHmm = end90.slice(0, 5).replace(':', '');
+        buttons.push({
+          id: `CONFIRM_RANGE_${selectedDate}_${turf.id}_${startHHmm}_${end90HHmm}`,
+          title: `⏱️ 1.5 hr (₹${p90})`.slice(0, 20),
+        });
+        detailsLines += `\n• *1.5 hrs:* ${formatTime12h(startTime)} – ${formatTime12h(end90)} (₹${p90})`;
+      }
+      if (can120) {
+        const p120 = calculateRangePrice(turf, selectedDate, startTime, end120);
+        const end120HHmm = end120.slice(0, 5).replace(':', '');
+        buttons.push({
+          id: `CONFIRM_RANGE_${selectedDate}_${turf.id}_${startHHmm}_${end120HHmm}`,
+          title: `⏱️ 2 hrs (₹${p120})`.slice(0, 20),
+        });
+        detailsLines += `\n• *2 hrs:* ${formatTime12h(startTime)} – ${formatTime12h(end120)} (₹${p120})`;
+      }
+
+      const meta = getSportMeta(turf);
+      return sendInteractiveButtons({
+        to: from,
+        headerText: `${meta.emoji} Choose Match Duration`.slice(0, 60),
+        bodyText: `Starting at *${formatTime12h(startTime)}* on *${formatDisplayDate(selectedDate)}* for *${meta.displayName}*:\n\n${detailsLines}\n\n👇 *Tap your preferred duration to generate UPI QR:*`,
+        buttons: buttons.slice(0, 3),
+      });
+    }
+
+    // Otherwise immediately proceed with 1 hr booking
+    const resolved = await findOrCreateBookableSlot(pool, {
+      turfId: turf.id,
+      date: selectedDate,
+      startTime,
+      endTime,
+      tableNumber: 1,
+      isManual: false,
+    });
+    if (resolved.error) {
+      return sendTextMessage({ to: from, text: `⚠️ ${resolved.error}` });
+    }
+    return initiateSlotBooking({ from, slotId: resolved.slot.id, userName });
+  }
+
   if (payload.startsWith('BOOK_SLOT_')) {
     const slotId = payload.replace('BOOK_SLOT_', '');
     return initiateSlotBooking({ from, slotId, userName });
@@ -2517,11 +2748,14 @@ Progress: ${loyaltyStatus.current_cycle_bookings} / ${loyaltyStatus.milestone_ta
   if (matchedSport) {
     const naturalDate = parseNaturalDate(normalizedText);
     const timeBand = parseTimeBand(normalizedText);
+    const timeRange = parseNaturalTimeRange(normalizedText);
     return sendSlotsForFacility({
       to: from,
       facilityRef: matchedSport.id,
       naturalDate,
       timeBand,
+      timeRange,
+      userName,
     });
   }
 

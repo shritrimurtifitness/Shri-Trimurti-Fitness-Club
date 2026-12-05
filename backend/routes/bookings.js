@@ -13,12 +13,44 @@ const loyaltyService = require('../services/loyaltyService');
 const couponService = require('../services/couponService');
 const { normalizeTo10Digits, formatTime12h, getAdminNotificationPhones } = require('../utils/phone');
 const { getActiveBookingBlockForDate, formatBlockErrorMessage } = require('../utils/bookingWindow');
+const { findOrCreateBookableSlot } = require('../utils/slotOverlap');
 
 router.post('/', bookingLimiter, async (req, res) => {
   try {
-    const { name, phone, slot_id, paid_amount = 0, payment_method, coupon_code } = req.body;
+    const {
+      name,
+      phone,
+      slot_id: rawSlotId,
+      turf_id,
+      date: customDate,
+      start_time: customStartTime,
+      end_time: customEndTime,
+      table_number: customTableNumber = 1,
+      paid_amount = 0,
+      payment_method,
+      coupon_code,
+    } = req.body;
     const is_manual = req.body.is_manual || req.body.isManual;
-    if (!name || !phone || !slot_id) return res.status(400).json({ error: 'Name, phone, and slot_id required' });
+    const hasCustomRange = Boolean(!rawSlotId && turf_id && customDate && customStartTime && customEndTime);
+    if (!name || !phone || (!rawSlotId && !hasCustomRange)) {
+      return res.status(400).json({ error: 'Name, phone, and either slot_id or custom range (turf_id, date, start_time, end_time) required' });
+    }
+
+    let slot_id = rawSlotId;
+    if (hasCustomRange) {
+      const resolved = await findOrCreateBookableSlot(pool, {
+        turfId: turf_id,
+        date: customDate,
+        startTime: customStartTime,
+        endTime: customEndTime,
+        tableNumber: customTableNumber,
+        isManual: !!is_manual,
+      });
+      if (resolved.error) {
+        return res.status(resolved.status || 400).json({ error: resolved.error });
+      }
+      slot_id = resolved.slot.id;
+    }
 
     // Check availability
     const slotResult = await pool.query(`
@@ -29,7 +61,7 @@ router.post('/', bookingLimiter, async (req, res) => {
     `, [slot_id]);
     if (slotResult.rows.length === 0) return res.status(400).json({ error: 'Slot not available' });
 
-    // Ensure slot doesn't already have an active booking (considering shared physical resources)
+    // Ensure slot doesn't overlap any active booking (same turf/table or shared physical resource)
     const activeBookingResult = await pool.query(`
       SELECT b.id FROM bookings b
       JOIN slots s_check ON b.slot_id = s_check.id
@@ -38,13 +70,14 @@ router.post('/', bookingLimiter, async (req, res) => {
       JOIN turfs t_orig ON s_orig.turf_id = t_orig.id
       WHERE b.status NOT IN ('cancelled', 'rejected')
       AND s_check.date = s_orig.date
-      AND s_check.start_time = s_orig.start_time
+      AND s_check.start_time < s_orig.end_time
+      AND s_check.end_time > s_orig.start_time
       AND (
-        s_check.id = s_orig.id 
+        (s_check.turf_id = s_orig.turf_id AND COALESCE(s_check.table_number, 1) = COALESCE(s_orig.table_number, 1))
         OR (t_orig.physical_resource_id IS NOT NULL AND t_orig.physical_resource_id = t_check.physical_resource_id)
       )
     `, [slot_id]);
-    if (activeBookingResult.rows.length > 0) return res.status(400).json({ error: 'This time slot is already booked on this physical turf' });
+    if (activeBookingResult.rows.length > 0) return res.status(400).json({ error: 'This time slot overlaps with an existing booking on this physical turf' });
 
     // Ensure slot is not blocked by an active tournament (unless admin manual booking)
     if (!is_manual) {
@@ -982,9 +1015,24 @@ router.post('/verify-otp', async (req, res) => {
 // 3. Submit Booking with UPI UTR (0% Gateway Fee)
 router.post('/submit-upi', bookingLimiter, async (req, res) => {
   try {
-    const { name, phone, email, slot_id, slot_ids, utr_number, coupon_code, coins_redeemed } = req.body;
+    const {
+      name,
+      phone,
+      email,
+      slot_id,
+      slot_ids,
+      turf_id,
+      date: customDate,
+      start_time: customStartTime,
+      end_time: customEndTime,
+      table_number: customTableNumber = 1,
+      utr_number,
+      coupon_code,
+      coins_redeemed,
+    } = req.body;
 
-    if (!name || (!phone && !email) || (!slot_id && (!slot_ids || slot_ids.length === 0)) || !utr_number) {
+    const hasCustomRange = Boolean(!slot_id && (!slot_ids || slot_ids.length === 0) && turf_id && customDate && customStartTime && customEndTime);
+    if (!name || (!phone && !email) || (!slot_id && (!slot_ids || slot_ids.length === 0) && !hasCustomRange) || !utr_number) {
       return res.status(400).json({ error: 'Name, contact info (mobile number or email), slots, and UPI Ref ID are required' });
     }
 
@@ -1042,7 +1090,21 @@ router.post('/submit-upi', bookingLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Please verify your mobile number (WhatsApp OTP) or email before submitting your booking' });
     }
 
-    const targetSlotIds = slot_ids && slot_ids.length > 0 ? slot_ids : [slot_id];
+    let targetSlotIds = slot_ids && slot_ids.length > 0 ? slot_ids : (slot_id ? [slot_id] : []);
+    if (hasCustomRange) {
+      const resolved = await findOrCreateBookableSlot(pool, {
+        turfId: turf_id,
+        date: customDate,
+        startTime: customStartTime,
+        endTime: customEndTime,
+        tableNumber: customTableNumber,
+        isManual: false,
+      });
+      if (resolved.error) {
+        return res.status(resolved.status || 400).json({ error: resolved.error });
+      }
+      targetSlotIds = [resolved.slot.id];
+    }
 
     // Check slots
     const slotsQuery = await pool.query(
@@ -1087,9 +1149,13 @@ router.post('/submit-upi', bookingLimiter, async (req, res) => {
         JOIN turfs tc ON sc.turf_id = tc.id
         WHERE b.status NOT IN ('cancelled', 'rejected')
         AND sc.date = $1
-        AND sc.start_time = $2
-        AND (sc.id = $3 OR (tc.physical_resource_id IS NOT NULL AND tc.physical_resource_id = $4))
-      `, [slot.date, slot.start_time, slot.id, slot.physical_resource_id]);
+        AND sc.start_time < $3::time
+        AND sc.end_time > $2::time
+        AND (
+          (sc.turf_id = $4 AND COALESCE(sc.table_number, 1) = $5)
+          OR ($6::int IS NOT NULL AND tc.physical_resource_id = $6::int)
+        )
+      `, [slot.date, slot.start_time, slot.end_time, slot.turf_id, Number(slot.table_number) || 1, slot.physical_resource_id || null]);
 
       if (conflict.rows.length > 0) {
         return res.status(400).json({ error: `Slot ${slot.start_time} - ${slot.end_time} is already booked` });

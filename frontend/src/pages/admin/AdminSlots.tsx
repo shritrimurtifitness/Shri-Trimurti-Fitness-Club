@@ -24,6 +24,8 @@ export default function AdminSlots() {
   const [isArenaClosed, setIsArenaClosed] = useState(false);
   const [closureReason, setClosureReason] = useState("");
   const [statusFilter, setStatusFilter] = useState<'all' | 'available' | 'booked' | 'expired'>('all');
+  const [slotInterval, setSlotInterval] = useState<"00" | "30">("00");
+  const [slotDuration, setSlotDuration] = useState<60 | 90 | 120 | 180>(60);
 
   // Quick Book Dialog State
   const [bookModalOpen, setBookModalOpen] = useState(false);
@@ -46,9 +48,54 @@ export default function AdminSlots() {
     }).catch(() => {});
   }, []);
 
-  const fetchSlots = async (date: Date) => {
+  const fetchSlots = async (
+    date: Date,
+    intervalOverride?: "00" | "30",
+    durationOverride?: 60 | 90 | 120 | 180
+  ) => {
+    const activeInterval = intervalOverride ?? slotInterval;
+    const activeDuration = durationOverride ?? slotDuration;
+    const dateStr = format(date, "yyyy-MM-dd");
+
     try {
-      const response = await api.get(`/slots?date=${format(date, "yyyy-MM-dd")}`);
+      if ((activeInterval === "30" || activeDuration !== 60) && facility) {
+        const flexRes = await api.get(
+          `/slots/flexible-options?date=${dateStr}&facility_type=${facility}&duration=${activeDuration}&interval=30&table_number=${selectedTable}`
+        );
+        if (flexRes.data?.is_closed) {
+          setIsArenaClosed(true);
+          setClosureReason(flexRes.data.reason || "Arena is closed for this date.");
+          setSlots([]);
+          return;
+        }
+        setIsArenaClosed(false);
+        const opts = Array.isArray(flexRes.data?.options) ? flexRes.data.options : [];
+        const filteredOpts = opts.filter((o: any) =>
+          activeInterval === "30" ? o.is_half_hour : !o.is_half_hour
+        );
+        setSlots(
+          filteredOpts.map((o: any) => ({
+            id: `custom_${o.start_time}_${o.end_time}`,
+            turf_id: flexRes.data.turf_id,
+            tableNumber: selectedTable,
+            startTime: formatTime12Hour(o.start_time),
+            endTime: formatTime12Hour(o.end_time),
+            isAvailable: true,
+            price: Number(o.price),
+            isBooked: false,
+            customRange: {
+              turf_id: flexRes.data.turf_id,
+              date: dateStr,
+              start_time: o.start_time,
+              end_time: o.end_time,
+              table_number: selectedTable,
+            },
+          }))
+        );
+        return;
+      }
+
+      const response = await api.get(`/slots?date=${dateStr}`);
       
       if (response.data && response.data.is_closed) {
         setIsArenaClosed(true);
@@ -93,7 +140,7 @@ export default function AdminSlots() {
 
   useEffect(() => {
     fetchSlots(selectedDate);
-  }, [selectedDate, facility]);
+  }, [selectedDate, facility, slotInterval, slotDuration, selectedTable]);
 
   useSocket('booking_updated', () => fetchSlots(selectedDate));
   useSocket('slot_updated', () => fetchSlots(selectedDate));
@@ -207,15 +254,31 @@ export default function AdminSlots() {
 
     setSubmittingBooking(true);
     try {
-      await api.post('/bookings', {
-        name: custName.trim(),
-        phone: custPhone.trim(),
-        slot_id: bookTargetSlot.id,
-        paid_amount: Number(advancePaid) || 0,
-        is_manual: true,
-        payment_method: bookPayMode,
-        ...(appliedCoupon ? { coupon_code: appliedCoupon.code } : {})
-      });
+      const payload = bookTargetSlot.customRange
+        ? {
+            name: custName.trim(),
+            phone: custPhone.trim(),
+            turf_id: bookTargetSlot.customRange.turf_id,
+            date: bookTargetSlot.customRange.date,
+            start_time: bookTargetSlot.customRange.start_time,
+            end_time: bookTargetSlot.customRange.end_time,
+            table_number: bookTargetSlot.customRange.table_number || 1,
+            paid_amount: Number(advancePaid) || 0,
+            is_manual: true,
+            payment_method: bookPayMode,
+            ...(appliedCoupon ? { coupon_code: appliedCoupon.code } : {})
+          }
+        : {
+            name: custName.trim(),
+            phone: custPhone.trim(),
+            slot_id: bookTargetSlot.id,
+            paid_amount: Number(advancePaid) || 0,
+            is_manual: true,
+            payment_method: bookPayMode,
+            ...(appliedCoupon ? { coupon_code: appliedCoupon.code } : {})
+          };
+
+      await api.post('/bookings', payload);
       toast.success(`Slot successfully booked for ${custName}!`);
       setAppliedCoupon(null);
       setBookModalOpen(false);
@@ -355,6 +418,59 @@ export default function AdminSlots() {
               </Button>
             </div>
           </div>
+
+          {/* Flexible :00 / :30 & Duration Selector */}
+          {!isArenaClosed && (
+            <div className="flex flex-wrap items-center gap-3 mb-4 p-3 rounded-xl bg-card border border-border/80">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-1">Start:</span>
+                <button
+                  type="button"
+                  onClick={() => setSlotInterval("00")}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
+                    slotInterval === "00"
+                      ? "border-primary bg-primary/15 text-primary"
+                      : "border-border bg-background text-muted-foreground"
+                  }`}
+                >
+                  :00 Hour
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSlotInterval("30")}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
+                    slotInterval === "30"
+                      ? "border-primary bg-primary/15 text-primary"
+                      : "border-border bg-background text-muted-foreground"
+                  }`}
+                >
+                  :30 Half-Hour
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-1">Duration:</span>
+                {([
+                  { mins: 60, label: "1 hr" },
+                  { mins: 90, label: "1.5 hrs" },
+                  { mins: 120, label: "2 hrs" },
+                  { mins: 180, label: "3 hrs" },
+                ] as const).map((d) => (
+                  <button
+                    key={d.mins}
+                    type="button"
+                    onClick={() => setSlotDuration(d.mins)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
+                      slotDuration === d.mins
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                        : "border-border bg-background text-muted-foreground"
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Status Filter Pills */}
           {!isArenaClosed && tableSlots.length > 0 && (

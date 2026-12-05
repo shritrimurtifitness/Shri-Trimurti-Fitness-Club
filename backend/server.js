@@ -319,6 +319,14 @@ server.listen(PORT, async () => {
       $$ LANGUAGE plpgsql;
     `);
 
+    // Ensure slots unique index includes end_time so custom/half-hour durations (e.g. 14:00-15:30 vs 14:00-15:00) can coexist
+    await pool.query(`ALTER TABLE slots DROP CONSTRAINT IF EXISTS slots_turf_id_date_start_time_table_key`).catch(() => {});
+    await pool.query(`DROP INDEX IF EXISTS slots_turf_id_date_start_time_table_key`).catch(() => {});
+    await pool.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS slots_turf_date_start_end_table_key
+      ON slots (turf_id, date, start_time, end_time, table_number)
+    `).catch(() => {});
+
     // Ensure at least one setting row exists
     await pool.query(`INSERT INTO site_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`);
 
