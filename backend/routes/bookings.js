@@ -467,6 +467,7 @@ router.get('/my-bookings/:phone', async (req, res) => {
     const phone10 = normalizeTo10Digits(phone);
     const result = await pool.query(`
       SELECT b.id, b.status, b.payment_status, b.paid_amount, b.remaining_amount,
+        b.qr_token, b.coupon_code, b.discount_amount,
         s.date, s.start_time, s.end_time, s.price as total_amount, s.table_number,
         t.facility_type, t.name as facility_name, t.image_url as facility_image
       FROM bookings b

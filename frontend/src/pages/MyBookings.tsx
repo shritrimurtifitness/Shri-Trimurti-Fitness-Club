@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Search, Calendar, Clock, MapPin, ArrowRight, History, ShieldCheck, Ticket } from "lucide-react";
+import { Search, Calendar, Clock, ArrowRight, History, ShieldCheck, Ticket, QrCode } from "lucide-react";
 import { format } from "date-fns";
 import { formatTime12Hour, normalizeTo10Digits } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
@@ -29,6 +31,7 @@ export default function MyBookings() {
   const [data, setData] = useState<{ active: any[], history: any[] } | null>(null);
   const [loyalty, setLoyalty] = useState<any | null>(null);
   const [searched, setSearched] = useState(false);
+  const [selectedPass, setSelectedPass] = useState<any | null>(null);
 
   const fetchBookings = useCallback(async (targetPhone: string) => {
     const cleanPhone = normalizeTo10Digits(targetPhone);
@@ -110,7 +113,11 @@ export default function MyBookings() {
     await fetchBookings(cleanPhone);
   };
 
-  const BookingCard = ({ booking }: { booking: any }) => (
+  const BookingCard = ({ booking, isUpcoming = false }: { booking: any; isUpcoming?: boolean }) => {
+    const canShowQrPass = isUpcoming && booking.status === "confirmed" && Boolean(booking.qr_token || booking.id);
+    const displayPayable = Math.max(0, Number(booking.paid_amount || 0) + Number(booking.remaining_amount || 0)) || Number(booking.total_amount || 0);
+
+    return (
     <Card className="overflow-hidden border-border bg-card shadow-sm hover:shadow-md transition-shadow">
       <div className="flex flex-col sm:flex-row">
         <div className="sm:w-32 h-24 sm:h-auto relative overflow-hidden shrink-0">
@@ -149,7 +156,7 @@ export default function MyBookings() {
             </div>
           </div>
 
-          <div className="mt-4 pt-4 border-t border-border/50 flex items-center justify-between">
+          <div className="mt-4 pt-4 border-t border-border/50 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1.5 text-xs font-medium">
               <span className="text-muted-foreground">Payment:</span>
               <span className={booking.payment_status === 'paid' ? 'text-emerald-500' : 'text-amber-500'}>
@@ -160,12 +167,26 @@ export default function MyBookings() {
                 )}
               </span>
             </div>
-            <p className="text-sm font-bold text-foreground">₹{booking.total_amount}</p>
+            <div className="flex items-center gap-3 ml-auto">
+              <p className="text-sm font-bold text-foreground">₹{displayPayable.toFixed(2)}</p>
+              {canShowQrPass && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setSelectedPass(booking)}
+                  className="bg-primary/15 hover:bg-primary/25 text-primary border border-primary/30 h-8 px-3 text-xs font-bold"
+                >
+                  <QrCode className="w-3.5 h-3.5 mr-1.5" />
+                  View QR Pass
+                </Button>
+              )}
+            </div>
           </div>
         </CardContent>
       </div>
     </Card>
-  );
+    );
+  };
 
   return (
     <div className="min-h-screen pt-24 pb-20 bg-background">
@@ -290,7 +311,7 @@ export default function MyBookings() {
 
             <TabsContent value="active" className="space-y-4 outline-none">
               {data.active.length > 0 ? (
-                data.active.map(b => <BookingCard key={b.id} booking={b} />)
+                data.active.map(b => <BookingCard key={b.id} booking={b} isUpcoming />)
               ) : (
                 <div className="text-center py-20 bg-card/50 rounded-3xl border-2 border-dashed border-border p-8">
                   <div className="w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto mb-6">
@@ -322,6 +343,65 @@ export default function MyBookings() {
           </Tabs>
         )}
       </div>
+
+      {/* Digital Gate Entry QR Pass Modal */}
+      <Dialog open={!!selectedPass} onOpenChange={(open) => { if (!open) setSelectedPass(null); }}>
+        <DialogContent className="sm:max-w-[380px] max-h-[90dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-lg font-heading">
+              <QrCode className="w-5 h-5 text-primary" />
+              Official Turf Entry Pass
+            </DialogTitle>
+          </DialogHeader>
+          {selectedPass && (
+            <div className="space-y-4 pt-1 text-center">
+              <div className="rounded-xl bg-muted/40 border border-border p-3 text-left space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-foreground text-sm">
+                    {selectedPass.facility_name} {selectedPass.table_number > 1 ? `#${selectedPass.table_number}` : ""}
+                  </span>
+                  <Badge variant="default" className="text-[10px] uppercase">Confirmed</Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {format(new Date(selectedPass.date), "EEE, MMM d, yyyy")} • {formatTime12Hour(selectedPass.start_time)} – {formatTime12Hour(selectedPass.end_time)}
+                </p>
+              </div>
+
+              <div className="inline-flex flex-col items-center justify-center bg-white p-4 rounded-2xl shadow-md border border-zinc-200 mx-auto">
+                <QRCodeSVG
+                  value={selectedPass.qr_token || selectedPass.id}
+                  size={192}
+                  level="H"
+                />
+                <p className="mt-2 font-mono text-[11px] font-bold tracking-widest text-zinc-700 uppercase">
+                  PASS #{String(selectedPass.id).slice(0, 8)}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-muted/30 border border-border/60 p-3 text-xs space-y-1 text-left">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Payment Status:</span>
+                  <span className={selectedPass.payment_status === "paid" ? "text-emerald-500 font-bold" : "text-amber-500 font-bold"}>
+                    {selectedPass.payment_status === "paid"
+                      ? "Full Paid ✅"
+                      : `Balance Due at Turf: ₹${selectedPass.remaining_amount}`}
+                  </span>
+                </div>
+                {selectedPass.coupon_code && Number(selectedPass.discount_amount) > 0 && (
+                  <div className="flex justify-between text-emerald-500 font-semibold">
+                    <span>Coupon ({selectedPass.coupon_code}):</span>
+                    <span>-₹{selectedPass.discount_amount}</span>
+                  </div>
+                )}
+              </div>
+
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Show this QR pass at the arena gate 15 minutes before your scheduled slot for quick check-in.
+              </p>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
