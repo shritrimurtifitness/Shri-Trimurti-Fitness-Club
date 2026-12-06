@@ -916,10 +916,13 @@ router.patch('/:id', authMiddleware, async (req, res) => {
     await cache.del('analytics:dashboard');
 
     if (req.user?.id) {
-      await logAction(
-        req.user.id,
-        'EDIT_BOOKING',
-        `Edited booking #${id.substring(0, 8)}: ${slotDateStr} ${targetSlot.start_time}-${targetSlot.end_time}${newlyAppliedCoupon ? ` + Coupon ${appliedCouponCode}` : ''}`
+      await pool.query(
+        'INSERT INTO audit_logs (admin_id, action, details) VALUES ($1, $2, $3)',
+        [
+          req.user.id,
+          'EDIT_BOOKING',
+          `Edited booking #${id.substring(0, 8)}: ${slotDateStr} ${targetSlot.start_time}-${targetSlot.end_time}${newlyAppliedCoupon ? ` + Coupon ${appliedCouponCode}` : ''}`,
+        ]
       ).catch(() => {});
     }
 
