@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { getFacilityLabel } from "@/lib/mock-data";
 import api from "@/lib/api";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -24,7 +25,21 @@ export default function AdminBookings() {
   const [facilityTypes, setFacilityTypes] = useState<string[]>([]);
   
   // Advanced Filters
-  const [timelineFilter, setTimelineFilter] = useState<'all' | 'today' | 'upcoming' | 'past'>('today');
+  const [searchParams] = useSearchParams();
+  const initialFilterParam = searchParams.get("filter");
+  const validTimelineFilters = ["all", "today", "upcoming", "past"] as const;
+  const resolvedInitialTimeline = validTimelineFilters.includes(initialFilterParam as any)
+    ? (initialFilterParam as "all" | "today" | "upcoming" | "past")
+    : "today";
+
+  const [timelineFilter, setTimelineFilter] = useState<'all' | 'today' | 'upcoming' | 'past'>(resolvedInitialTimeline);
+
+  useEffect(() => {
+    const param = searchParams.get("filter");
+    if (validTimelineFilters.includes(param as any)) {
+      setTimelineFilter(param as "all" | "today" | "upcoming" | "past");
+    }
+  }, [searchParams]);
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'needs_review' | 'paid' | 'pending'>('all');
   const [sortConfig, setSortConfig] = useState<{ key: 'date' | 'amount' | 'customer'; direction: 'asc' | 'desc' | null }>({ key: 'date', direction: 'asc' });
 

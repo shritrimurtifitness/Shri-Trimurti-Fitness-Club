@@ -4,12 +4,14 @@ import { formatTime12Hour } from "@/lib/utils";
 import { getFacilityLabel } from "@/lib/mock-data";
 import { Badge } from "@/components/ui/badge";
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { format } from "date-fns";
 import { useSocket } from "@/hooks/useSocket";
 import { LiveOccupancyPulse } from "@/components/admin/LiveOccupancyPulse";
 
 export default function AdminDashboard() {
+  const navigate = useNavigate();
   const [statsData, setStatsData] = useState({
     totalBookings: 0,
     dailyRevenue: 0,
@@ -58,10 +60,10 @@ export default function AdminDashboard() {
   useSocket('booking_updated', fetchDashboardData);
 
   const statCards = [
-    { label: "Total Bookings", value: statsData.totalBookings, icon: Calendar, change: "" },
+    { label: "Total Bookings", value: statsData.totalBookings, icon: Calendar, change: "", to: "/admin/bookings?filter=all" },
     { label: "Today's Revenue", value: `₹${statsData.dailyRevenue.toLocaleString()}`, icon: DollarSign, change: "" },
     { label: "Total Revenue", value: `₹${statsData.monthlyRevenue.toLocaleString()}`, icon: TrendingUp, change: "" },
-    { label: "Upcoming", value: statsData.upcomingBookings, icon: Clock, change: "" },
+    { label: "Upcoming", value: statsData.upcomingBookings, icon: Clock, change: "", to: "/admin/bookings?filter=upcoming" },
   ];
 
   if (loading) return <div className="p-8 text-center text-muted-foreground">Loading dashboard...</div>;
@@ -70,17 +72,27 @@ export default function AdminDashboard() {
     <div className="space-y-6">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {statCards.map((card, i) => (
-          <motion.div key={card.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
-            className="rounded-xl bg-card border border-border p-5">
+          <motion.div
+            key={card.label}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: i * 0.05 }}
+            onClick={() => card.to && navigate(card.to)}
+            className={`rounded-xl bg-card border border-border p-5 ${
+              card.to ? "cursor-pointer hover:border-primary/50 hover:shadow-sm transition-all" : ""
+            }`}
+          >
             <div className="flex items-center justify-between mb-3">
               <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
                 <card.icon className="w-5 h-5 text-primary" />
               </div>
-              {card.change && (
+              {card.to ? (
+                <ArrowUpRight className="w-4 h-4 text-muted-foreground" />
+              ) : card.change ? (
                 <span className="flex items-center text-xs font-medium text-primary">
                   <ArrowUpRight className="w-3 h-3" />{card.change}
                 </span>
-              )}
+              ) : null}
             </div>
             <p className="text-2xl font-heading font-bold text-foreground">{card.value}</p>
             <p className="text-sm text-muted-foreground">{card.label}</p>
