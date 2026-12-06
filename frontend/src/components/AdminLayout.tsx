@@ -34,6 +34,7 @@ const sidebarGroups: SidebarGroup[] = [
     title: "Finance",
     links: [
       { name: "Analytics", path: "/admin/analytics", icon: BarChart3 },
+      { name: "WhatsApp Logs", path: "/admin/whatsapp-logs", icon: MessageSquare },
       { name: "Finance", path: "/admin/finance", icon: DollarSign },
       { name: "Coupons & Offers", path: "/admin/coupons", icon: Tag },
     ]

@@ -224,11 +224,44 @@ async function sendInteractiveList({ to, bodyText, buttonTitle = 'View Options',
   }
 }
 
+const TEMPLATE_PURPOSE_MAP = {
+  turf_booking_confirmed: 'Booking Confirmation',
+  turf_booking_pay_at_turf: 'Pay-at-Turf Confirmation',
+  turf_booking_cancelled: 'Booking Cancellation',
+  booking_received: 'Booking Pending Receipt',
+  match_feedback: 'Post-Match Feedback',
+  turf_matchday_reminder: 'Matchday Reminder',
+  admin_daily_summary_v2: 'Daily Admin Digest',
+  admin_daily_booking_summary: 'Daily Admin Digest',
+  otp_auth: 'Login OTP',
+  trimurti_missed_call: 'Missed Call Follow-up',
+  turf_reengagement_offer: 'Player Re-engagement',
+  weekly_bi_summary: 'Weekly BI Summary',
+};
+
+function getTemplatePurpose(templateName) {
+  if (!templateName) return 'WhatsApp Template';
+  if (TEMPLATE_PURPOSE_MAP[templateName]) return TEMPLATE_PURPOSE_MAP[templateName];
+  return String(templateName)
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 /**
  * Sends a pre-approved WhatsApp Template Message (for outbound notifications outside 24h window).
  */
-async function sendWhatsAppMessage({ phone, template_name, params = [], quickReplyPayloads = [], languageCode = 'en' }) {
+async function sendWhatsAppMessage({
+  phone,
+  template_name,
+  params = [],
+  quickReplyPayloads = [],
+  languageCode = 'en',
+  recipientName = null,
+  purpose = null,
+}) {
   const formattedPhone = normalizePhone(phone);
+  const resolvedPurpose = purpose || getTemplatePurpose(template_name);
+
   if (!process.env.WHATSAPP_TOKEN || !process.env.PHONE_NUMBER_ID) {
     console.log(`[WHATSAPP MOCK TEMPLATE] To: ${formattedPhone}, Template: ${template_name}, Params:`, params);
     return { success: true, mock: true };
@@ -244,8 +277,9 @@ async function sendWhatsAppMessage({ phone, template_name, params = [], quickRep
   let logId = null;
   try {
     const logRes = await pool.query(
-      `INSERT INTO whatsapp_logs (phone, template_name, status) VALUES ($1, $2, 'pending') RETURNING id`,
-      [formattedPhone, template_name]
+      `INSERT INTO whatsapp_logs (phone, template_name, status, recipient_name, purpose, params)
+       VALUES ($1, $2, 'pending', $3, $4, $5) RETURNING id`,
+      [formattedPhone, template_name, recipientName || null, resolvedPurpose, JSON.stringify(params || [])]
     );
     logId = logRes.rows[0].id;
   } catch (dbErr) {
@@ -320,21 +354,23 @@ async function sendWhatsAppMessage({ phone, template_name, params = [], quickRep
       }
     }
 
+    const wamid = response.data?.messages?.[0]?.id || null;
     if (logId) {
       await pool.query(
-        `UPDATE whatsapp_logs SET status = 'sent', response = $1 WHERE id = $2`,
-        [JSON.stringify(response.data), logId]
+        `UPDATE whatsapp_logs SET status = 'sent', wamid = $1, response = $2 WHERE id = $3`,
+        [wamid, JSON.stringify(response.data), logId]
       );
     }
     return { success: true, data: response.data };
   } catch (error) {
     const errorData = error.response ? error.response.data : { message: error.message };
+    const errText = errorData?.error?.error_data?.details || errorData?.error?.message || errorData?.message || 'WhatsApp API error';
     console.error(`WhatsApp API Error [${template_name} to ${formattedPhone}]:`, JSON.stringify(errorData));
 
     if (logId) {
       await pool.query(
-        `UPDATE whatsapp_logs SET status = 'failed', response = $1 WHERE id = $2`,
-        [JSON.stringify(errorData), logId]
+        `UPDATE whatsapp_logs SET status = 'failed', error_message = $1, response = $2 WHERE id = $3`,
+        [String(errText).slice(0, 500), JSON.stringify(errorData), logId]
       );
     }
     return { success: false, error: errorData };
@@ -491,6 +527,7 @@ async function sendBookingConfirmationTicket({
       templateResult = await sendWhatsAppMessage({
         phone,
         template_name: 'turf_booking_pay_at_turf',
+        recipientName: customerName || 'Player',
         params: [
           customerName || 'Player',
           templateFacilityLabel,
@@ -514,6 +551,7 @@ async function sendBookingConfirmationTicket({
       templateResult = await sendWhatsAppMessage({
         phone,
         template_name: confirmationTemplate,
+        recipientName: customerName || 'Player',
         params: [
           customerName || 'Player',
           templateFacilityLabel,
@@ -843,6 +881,7 @@ async function sendAdminDailyBookingSummary({
   const tplRes = await sendWhatsAppMessage({
     phone,
     template_name: tplName,
+    recipientName: 'Admin',
     params: [
       sanitizeParam(dateLabel, 60),
       sanitizeParam(totalCount, 20),
@@ -868,6 +907,8 @@ async function sendAdminDailyBookingSummary({
 
 module.exports = {
   normalizePhone,
+  getTemplatePurpose,
+  TEMPLATE_PURPOSE_MAP,
   sendTextMessage,
   sendImageMessage,
   sendInteractiveButtons,

@@ -16,6 +16,7 @@ import AdminSlots from "./pages/admin/AdminSlots";
 import AdminFacilities from "./pages/admin/AdminFacilities";
 import AdminSchedules from "./pages/admin/AdminSchedules";
 import AdminAnalytics from "./pages/admin/AdminAnalytics";
+import AdminWhatsAppLogs from "./pages/admin/AdminWhatsAppLogs";
 import AdminFinance from "./pages/admin/AdminFinance";
 import AdminTables from "./pages/admin/AdminTables";
 import AdminPricing from "./pages/admin/AdminPricing";
@@ -104,6 +105,7 @@ const App = () => (
               <Route path="tables" element={<AdminTables />} />
               <Route path="closures" element={<AdminClosures />} />
               <Route path="analytics" element={<AdminAnalytics />} />
+              <Route path="whatsapp-logs" element={<AdminWhatsAppLogs />} />
               <Route path="finance" element={<AdminFinance />} />
               <Route path="coupons" element={<AdminCoupons />} />
               <Route path="retention" element={<AdminRetention />} />

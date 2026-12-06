@@ -22,6 +22,7 @@ const PERMISSION_GROUPS = [
     category: "Finance",
     tabs: [
       { path: "/admin/analytics", label: "Analytics" },
+      { path: "/admin/whatsapp-logs", label: "WhatsApp Logs" },
       { path: "/admin/finance", label: "Finance" },
     ]
   },

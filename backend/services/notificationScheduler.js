@@ -195,6 +195,7 @@ See you on the pitch! 🏆`;
           const tplRes = await sendWhatsAppMessage({
             phone,
             template_name: 'match_feedback',
+            recipientName: customerName,
             params: [customerName],
           });
           if (tplRes && tplRes.success) sent = true;

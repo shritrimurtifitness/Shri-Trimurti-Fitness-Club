@@ -189,6 +189,15 @@ server.listen(PORT, async () => {
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS google_place_id TEXT DEFAULT 'ChIJka6HtZytwTsRhsXYjieJfYU'`);
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS show_testimonials BOOLEAN DEFAULT false`);
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS multi_hour_discount_per_hour INTEGER DEFAULT 100`);
+
+    // WhatsApp template analytics & delivery logs expansion
+    await pool.query(`ALTER TABLE whatsapp_logs ADD COLUMN IF NOT EXISTS wamid TEXT`);
+    await pool.query(`ALTER TABLE whatsapp_logs ADD COLUMN IF NOT EXISTS recipient_name TEXT`);
+    await pool.query(`ALTER TABLE whatsapp_logs ADD COLUMN IF NOT EXISTS purpose TEXT`);
+    await pool.query(`ALTER TABLE whatsapp_logs ADD COLUMN IF NOT EXISTS params JSONB`);
+    await pool.query(`ALTER TABLE whatsapp_logs ADD COLUMN IF NOT EXISTS error_message TEXT`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_wamid ON whatsapp_logs(wamid)`).catch(() => {});
+    await pool.query(`CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_created_at ON whatsapp_logs(created_at DESC)`).catch(() => {});
     
     // Auto-update legacy review links to the new official Koparde location
     await pool.query(`

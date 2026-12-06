@@ -3,6 +3,7 @@ const router = express.Router();
 const whatsappBot = require('../services/whatsappBot');
 const whatsappService = require('../services/whatsapp');
 const pool = require('../config/db');
+const authMiddleware = require('../middleware/auth');
 
 // Cache to prevent duplicate processing of the same message
 const processedMessages = new Set();
@@ -54,11 +55,48 @@ router.post('/webhook', async (req, res) => {
 
     // 1. Handle delivery status pulses (sent, delivered, read, failed)
     if (value.statuses && value.statuses.length > 0) {
-      const statusObj = value.statuses[0];
-      const wamid = statusObj.id;
-      const status = statusObj.status;
-      const errorDetails = statusObj.errors ? ` | Error: ${JSON.stringify(statusObj.errors)}` : '';
-      console.log(`[WHATSAPP STATUS] Message ${wamid} changed to: ${status}${errorDetails}`);
+      for (const statusObj of value.statuses) {
+        const wamid = statusObj.id;
+        const status = statusObj.status;
+        const errorDetails = statusObj.errors ? ` | Error: ${JSON.stringify(statusObj.errors)}` : '';
+        console.log(`[WHATSAPP STATUS] Message ${wamid} changed to: ${status}${errorDetails}`);
+
+        if (wamid && ['sent', 'delivered', 'read', 'failed'].includes(status)) {
+          const errObj = statusObj.errors?.[0];
+          const errMsg = errObj
+            ? `[${errObj.code || ''}] ${errObj.error_data?.details || errObj.message || errObj.title || 'Delivery failed'}`.trim()
+            : null;
+
+          // Respect status progression so a delayed 'delivered' pulse never overwrites 'read'
+          const rankMap = { pending: 0, sent: 1, delivered: 2, read: 3, failed: 4 };
+          const incomingRank = rankMap[status] ?? 0;
+
+          try {
+            const existing = await pool.query(
+              `SELECT id, status FROM whatsapp_logs
+               WHERE wamid = $1 OR response->'messages'->0->>'id' = $1
+               LIMIT 1`,
+              [wamid]
+            );
+            if (existing.rows.length > 0) {
+              const row = existing.rows[0];
+              const currentRank = rankMap[row.status] ?? 0;
+              if (status === 'failed' || incomingRank >= currentRank) {
+                await pool.query(
+                  `UPDATE whatsapp_logs
+                   SET status = $1,
+                       wamid = COALESCE(wamid, $2),
+                       error_message = COALESCE($3, error_message)
+                   WHERE id = $4`,
+                  [status, wamid, errMsg, row.id]
+                );
+              }
+            }
+          } catch (syncErr) {
+            console.error('[WHATSAPP STATUS DB SYNC ERROR]', syncErr.message);
+          }
+        }
+      }
       return;
     }
 
@@ -289,6 +327,162 @@ router.get('/missed-calls', async (req, res) => {
     res.json({ success: true, count: result.rows.length, missed_calls: result.rows });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * ADMIN: WhatsApp Template Analytics & Delivery Logs
+ * GET /api/whatsapp/logs?search=&template_name=&status=&range=all|today|7d|30d&page=1&limit=25
+ */
+router.get('/logs', authMiddleware, async (req, res) => {
+  try {
+    const {
+      search = '',
+      template_name = '',
+      status = '',
+      range = 'all',
+      page = '1',
+      limit = '25',
+    } = req.query;
+
+    const pageNum = Math.max(1, parseInt(String(page), 10) || 1);
+    const limitNum = Math.min(100, Math.max(5, parseInt(String(limit), 10) || 25));
+    const offset = (pageNum - 1) * limitNum;
+
+    // 1. Global KPI summary
+    const summaryRes = await pool.query(`
+      SELECT
+        COUNT(*)::int AS total_count,
+        COUNT(*) FILTER (WHERE (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::int AS today_count,
+        COUNT(*) FILTER (WHERE date_trunc('month', created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') = date_trunc('month', NOW() AT TIME ZONE 'Asia/Kolkata'))::int AS month_count,
+        COUNT(*) FILTER (WHERE status = 'sent')::int AS sent_count,
+        COUNT(*) FILTER (WHERE status = 'delivered')::int AS delivered_count,
+        COUNT(*) FILTER (WHERE status = 'read')::int AS read_count,
+        COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_count,
+        COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_count
+      FROM whatsapp_logs
+    `);
+
+    // 2. Per-template breakdown
+    const byTemplateRes = await pool.query(`
+      SELECT
+        template_name,
+        MAX(purpose) AS purpose,
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE status IN ('sent', 'delivered', 'read'))::int AS success_count,
+        COUNT(*) FILTER (WHERE status IN ('delivered', 'read'))::int AS delivered_or_read,
+        COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_count
+      FROM whatsapp_logs
+      GROUP BY template_name
+      ORDER BY total DESC, template_name ASC
+    `);
+
+    const byTemplate = byTemplateRes.rows.map((row) => ({
+      ...row,
+      purpose: row.purpose || whatsappService.getTemplatePurpose(row.template_name),
+    }));
+
+    // 3. Build filtered logs query
+    const conditions = [];
+    const values = [];
+
+    if (range === 'today') {
+      conditions.push(`(wl.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`);
+    } else if (range === '7d') {
+      conditions.push(`wl.created_at >= NOW() - INTERVAL '7 days'`);
+    } else if (range === '30d') {
+      conditions.push(`wl.created_at >= NOW() - INTERVAL '30 days'`);
+    }
+
+    if (template_name && template_name !== 'all') {
+      values.push(String(template_name));
+      conditions.push(`wl.template_name = $${values.length}`);
+    }
+
+    if (status && status !== 'all') {
+      values.push(String(status));
+      conditions.push(`wl.status = $${values.length}`);
+    }
+
+    if (search && String(search).trim()) {
+      const term = `%${String(search).trim()}%`;
+      values.push(term);
+      const pIdx = values.length;
+      conditions.push(`(
+        wl.phone ILIKE $${pIdx}
+        OR COALESCE(wl.recipient_name, '') ILIKE $${pIdx}
+        OR COALESCE(u.name, '') ILIKE $${pIdx}
+        OR wl.template_name ILIKE $${pIdx}
+        OR COALESCE(wl.purpose, '') ILIKE $${pIdx}
+      )`);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const countQuery = `
+      SELECT COUNT(*)::int AS total
+      FROM whatsapp_logs wl
+      LEFT JOIN LATERAL (
+        SELECT name FROM users
+        WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 10) = RIGHT(REGEXP_REPLACE(wl.phone, '[^0-9]', '', 'g'), 10)
+        LIMIT 1
+      ) u ON true
+      ${whereClause}
+    `;
+    const countRes = await pool.query(countQuery, values);
+    const filteredTotal = countRes.rows[0]?.total || 0;
+
+    values.push(limitNum, offset);
+    const logsQuery = `
+      SELECT
+        wl.id,
+        wl.phone,
+        COALESCE(NULLIF(wl.recipient_name, ''), u.name, 'Player / Guest') AS recipient_name,
+        wl.template_name,
+        wl.purpose,
+        wl.status,
+        wl.wamid,
+        wl.params,
+        wl.error_message,
+        wl.response,
+        wl.created_at
+      FROM whatsapp_logs wl
+      LEFT JOIN LATERAL (
+        SELECT name FROM users
+        WHERE RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 10) = RIGHT(REGEXP_REPLACE(wl.phone, '[^0-9]', '', 'g'), 10)
+        LIMIT 1
+      ) u ON true
+      ${whereClause}
+      ORDER BY wl.created_at DESC
+      LIMIT $${values.length - 1} OFFSET $${values.length}
+    `;
+    const logsRes = await pool.query(logsQuery, values);
+
+    const logs = logsRes.rows.map((row) => ({
+      ...row,
+      purpose: row.purpose || whatsappService.getTemplatePurpose(row.template_name),
+      error_message:
+        row.error_message ||
+        row.response?.error?.error_data?.details ||
+        row.response?.error?.message ||
+        row.response?.message ||
+        null,
+    }));
+
+    return res.json({
+      summary: summaryRes.rows[0],
+      by_template: byTemplate,
+      logs,
+      pagination: {
+        page: pageNum,
+        limit: limitNum,
+        total: filteredTotal,
+        totalPages: Math.max(1, Math.ceil(filteredTotal / limitNum)),
+      },
+    });
+  } catch (err) {
+    console.error('[WHATSAPP LOGS ERROR]', err);
+    return res.status(500).json({ error: 'Failed to load WhatsApp template logs' });
   }
 });
 
