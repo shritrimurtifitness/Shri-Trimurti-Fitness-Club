@@ -747,6 +747,227 @@ router.patch('/:id/cancel-pending', async (req, res) => {
   }
 });
 
+// PATCH /api/bookings/:id - Admin edit/reschedule booking slot & optionally apply a coupon
+router.patch('/:id', authMiddleware, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      turf_id,
+      facility_type,
+      date: newDate,
+      start_time: newStartTime,
+      end_time: newEndTime,
+      table_number = 1,
+      coupon_code,
+      notify_whatsapp = false,
+    } = req.body || {};
+
+    const existingRes = await pool.query(`
+      SELECT b.*,
+             u.id as customer_user_id, u.name as customer_name, u.phone as customer_phone,
+             s.turf_id as old_turf_id, s.date as old_date, s.start_time as old_start_time,
+             s.end_time as old_end_time, s.price as old_price, s.table_number as old_table_number,
+             t.facility_type as old_facility_type, t.physical_resource_id as old_physical_resource_id,
+             COALESCE(t.name, t.facility_type, 'Arena Turf') as old_turf_name
+      FROM bookings b
+      JOIN users u ON b.user_id = u.id
+      JOIN slots s ON b.slot_id = s.id
+      JOIN turfs t ON s.turf_id = t.id
+      WHERE b.id = $1
+    `, [id]);
+
+    if (existingRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+
+    const existing = existingRes.rows[0];
+    if (existing.status === 'cancelled' || existing.status === 'rejected') {
+      return res.status(400).json({ error: 'Cannot edit a cancelled or rejected booking' });
+    }
+
+    let targetSlotId = existing.slot_id;
+    let targetSlot = {
+      id: existing.slot_id,
+      turf_id: existing.old_turf_id,
+      date: existing.old_date,
+      start_time: existing.old_start_time,
+      end_time: existing.old_end_time,
+      price: existing.old_price,
+      table_number: existing.old_table_number || 1,
+      turf_name: existing.old_turf_name,
+      physical_resource_id: existing.old_physical_resource_id,
+    };
+
+    const wantsSlotChange = Boolean(newDate && newStartTime && newEndTime);
+    if (wantsSlotChange) {
+      let resolvedTurfId = turf_id;
+      if (!resolvedTurfId && facility_type) {
+        const tRes = await pool.query(
+          'SELECT id FROM turfs WHERE facility_type ILIKE $1 AND is_active = true LIMIT 1',
+          [facility_type]
+        );
+        if (tRes.rows.length === 0) {
+          return res.status(404).json({ error: `Facility "${facility_type}" not found` });
+        }
+        resolvedTurfId = tRes.rows[0].id;
+      }
+      if (!resolvedTurfId) resolvedTurfId = existing.old_turf_id;
+
+      const resolved = await findOrCreateBookableSlot(pool, {
+        turfId: resolvedTurfId,
+        date: newDate,
+        startTime: newStartTime,
+        endTime: newEndTime,
+        tableNumber: Number(table_number) || 1,
+        isManual: true,
+        excludeBookingId: id,
+      });
+
+      if (resolved.error) {
+        return res.status(resolved.status || 400).json({ error: resolved.error });
+      }
+
+      targetSlotId = resolved.slot.id;
+      targetSlot = {
+        ...resolved.slot,
+        turf_name: resolved.turf?.name || resolved.slot.turf_name || 'Arena Turf',
+        physical_resource_id: resolved.turf?.physical_resource_id || null,
+      };
+    }
+
+    const slotDateStr = typeof targetSlot.date === 'string'
+      ? targetSlot.date.substring(0, 10)
+      : new Date(targetSlot.date).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+    const slotDurationMins = Math.max(60, timeToMinutes(targetSlot.end_time) - timeToMinutes(targetSlot.start_time));
+    const slotCount = Math.max(1, Math.floor(slotDurationMins / 60));
+    const extraHourDiscount = await getExtraHourDiscountAmount();
+
+    const phone10 = normalizeTo10Digits(existing.customer_phone);
+    const hasAdjacent = await hasAdjacentSameUserBooking(pool, {
+      userId: existing.customer_user_id,
+      customerPhone: phone10,
+      turfId: targetSlot.turf_id,
+      physicalResourceId: targetSlot.physical_resource_id || null,
+      date: slotDateStr,
+      startTime: targetSlot.start_time,
+      endTime: targetSlot.end_time,
+      tableNumber: targetSlot.table_number || 1,
+      excludeBookingId: id,
+    });
+
+    let newBaseAmount = Number(targetSlot.price) || 800;
+    if (hasAdjacent && slotDurationMins >= 60) {
+      newBaseAmount = Math.max(0, newBaseAmount - extraHourDiscount);
+    }
+
+    const multiHourDiscount =
+      (Math.floor(Math.max(0, slotDurationMins - 60) / 60) * extraHourDiscount) +
+      (hasAdjacent && slotDurationMins >= 60 ? extraHourDiscount : 0);
+
+    let appliedCouponCode = existing.coupon_code || null;
+    let appliedDiscount = Number(existing.discount_amount || 0);
+    let newlyAppliedCoupon = null;
+
+    if (!existing.coupon_code && coupon_code && typeof coupon_code === 'string' && coupon_code.trim()) {
+      const couponValidation = await couponService.validateCouponCode({
+        code: coupon_code,
+        phone: phone10,
+        amount: newBaseAmount,
+        slotCount,
+      });
+      if (!couponValidation.valid) {
+        return res.status(400).json({ error: couponValidation.error || 'Invalid coupon code' });
+      }
+      newlyAppliedCoupon = couponValidation.coupon;
+      appliedCouponCode = couponValidation.coupon.code;
+      appliedDiscount = Number(couponValidation.discount_amount) || 0;
+    }
+
+    const finalTotal = Math.max(0, newBaseAmount - appliedDiscount);
+    const paidAmountNum = Number(existing.paid_amount || 0);
+    const newRemaining = Math.max(0, finalTotal - paidAmountNum);
+    const newPaymentStatus = newRemaining === 0 ? 'paid' : 'pending';
+
+    const updatedRes = await pool.query(
+      `UPDATE bookings
+       SET slot_id = $1,
+           remaining_amount = $2,
+           payment_status = $3,
+           coupon_code = $4,
+           discount_amount = $5
+       WHERE id = $6
+       RETURNING *`,
+      [targetSlotId, newRemaining, newPaymentStatus, appliedCouponCode, appliedDiscount, id]
+    );
+
+    if (newlyAppliedCoupon && phone10) {
+      await couponService.recordRedemptionInTransaction(pool, {
+        couponId: newlyAppliedCoupon.id,
+        bookingId: id,
+        phone: phone10,
+        discountAmount: appliedDiscount,
+      });
+    }
+
+    await cache.delPattern('bookings:*');
+    await cache.delPattern('slots:*');
+    await cache.del('admin:stats');
+    await cache.del('analytics:dashboard');
+
+    if (req.user?.id) {
+      await logAction(
+        req.user.id,
+        'EDIT_BOOKING',
+        `Edited booking #${id.substring(0, 8)}: ${slotDateStr} ${targetSlot.start_time}-${targetSlot.end_time}${newlyAppliedCoupon ? ` + Coupon ${appliedCouponCode}` : ''}`
+      ).catch(() => {});
+    }
+
+    if (existing.status === 'confirmed') {
+      notificationScheduler.scheduleBookingNotifications({
+        id,
+        customer_phone: phone10,
+        customer_name: existing.customer_name,
+        turf_name: targetSlot.turf_name,
+        date: targetSlot.date,
+        start_time: targetSlot.start_time,
+        end_time: targetSlot.end_time,
+      });
+
+      if (notify_whatsapp && phone10) {
+        const slotTimeLabel = `${formatTime12h(targetSlot.start_time)} – ${formatTime12h(targetSlot.end_time)}`;
+        whatsappService.sendBookingConfirmationTicket({
+          phone: phone10,
+          bookingId: id,
+          customerName: existing.customer_name,
+          turfName: targetSlot.turf_name,
+          date: slotDateStr,
+          slots: [slotTimeLabel],
+          totalAmount: finalTotal,
+          paidAmount: paidAmountNum,
+          remainingAmount: newRemaining,
+          paymentMethod: existing.payment_mode || (newRemaining > 0 ? 'pay_at_turf' : 'upi_qr'),
+          couponCode: appliedCouponCode,
+          discountAmount: appliedDiscount,
+          multiHourDiscount,
+          qrToken: existing.qr_token,
+        }).catch(err => console.error('[EDIT BOOKING WHATSAPP ERROR]', err.message));
+      }
+    }
+
+    req.app.get('io').emit('booking_updated');
+    return res.json({
+      success: true,
+      booking: updatedRes.rows[0],
+      totalAmount: finalTotal,
+      remainingAmount: newRemaining,
+    });
+  } catch (err) {
+    console.error('[EDIT BOOKING ERROR]', err);
+    return res.status(500).json({ error: 'Server error while updating booking: ' + err.message });
+  }
+});
+
 // PATCH /api/bookings/:id/cancel - Admin cancels a booking (confirmed or pending)
 router.patch('/:id/cancel', authMiddleware, async (req, res) => {
   try {

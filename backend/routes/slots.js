@@ -9,7 +9,7 @@ const { getFlexibleStartOptions } = require('../utils/slotOverlap');
 // Public endpoint: flexible :00 / :30 start-time options for custom durations (e.g. 1 hr, 1.5 hrs, 2 hrs)
 router.get('/flexible-options', async (req, res) => {
   try {
-    const { date, facility_type, turf_id, duration = '60', interval = '30', table_number = '1' } = req.query;
+    const { date, facility_type, turf_id, duration = '60', interval = '30', table_number = '1', exclude_booking_id = null } = req.query;
     if (!date) return res.status(400).json({ error: 'Date is required' });
 
     const activeBlock = await getActiveBookingBlockForDate(date);
@@ -52,6 +52,7 @@ router.get('/flexible-options', async (req, res) => {
       durationMinutes: Number(duration) || 60,
       intervalMinutes: Number(interval) || 30,
       tableNumber: Number(table_number) || 1,
+      excludeBookingId: exclude_booking_id || null,
     });
 
     res.json({

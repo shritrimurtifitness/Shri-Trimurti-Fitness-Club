@@ -104,13 +104,14 @@ function calculateRangePrice(turf, dateStr, startTimeStr, endTimeStr, extraHourD
  * Checks if any active (non-cancelled, non-rejected) booking overlaps [startTime, endTime]
  * on the same turf (and table_number) or any turf sharing the same physical_resource_id.
  */
-async function hasOverlappingBooking(db, { turfId, physicalResourceId, date, startTime, endTime, tableNumber = 1 }) {
+async function hasOverlappingBooking(db, { turfId, physicalResourceId, date, startTime, endTime, tableNumber = 1, excludeBookingId = null }) {
   const q = `
     SELECT b.id, s_check.start_time, s_check.end_time, t_check.name as facility_name
     FROM bookings b
     JOIN slots s_check ON b.slot_id = s_check.id
     JOIN turfs t_check ON s_check.turf_id = t_check.id
     WHERE b.status NOT IN ('cancelled', 'rejected')
+      AND ($7::uuid IS NULL OR b.id <> $7::uuid)
       AND s_check.date = $1::date
       AND s_check.start_time < $3::time
       AND s_check.end_time > $2::time
@@ -127,6 +128,7 @@ async function hasOverlappingBooking(db, { turfId, physicalResourceId, date, sta
     turfId,
     Number(tableNumber) || 1,
     physicalResourceId || null,
+    excludeBookingId || null,
   ]);
   return res.rows[0] || null;
 }
@@ -145,6 +147,7 @@ async function hasAdjacentSameUserBooking(db, {
   startTime,
   endTime,
   tableNumber = 1,
+  excludeBookingId = null,
 }) {
   const cleanPhone = customerPhone ? String(customerPhone).replace(/\D/g, '').slice(-10) : '';
   if (!userId && (!cleanPhone || cleanPhone.length !== 10)) {
@@ -158,6 +161,7 @@ async function hasAdjacentSameUserBooking(db, {
     JOIN turfs t_check ON s_check.turf_id = t_check.id
     JOIN users u ON b.user_id = u.id
     WHERE b.status NOT IN ('cancelled', 'rejected')
+      AND ($9::uuid IS NULL OR b.id <> $9::uuid)
       AND s_check.date = $1::date
       AND (s_check.end_time = $2::time OR s_check.start_time = $3::time)
       AND (
@@ -180,6 +184,7 @@ async function hasAdjacentSameUserBooking(db, {
     physicalResourceId || null,
     userId || null,
     cleanPhone,
+    excludeBookingId || null,
   ]);
   return res.rows.length > 0;
 }
@@ -233,6 +238,7 @@ async function findOrCreateBookableSlot(db, {
   endTime,
   tableNumber = 1,
   isManual = false,
+  excludeBookingId = null,
 }) {
   const client = db || pool;
   const normStart = normalizeTimeStr(startTime);
@@ -299,6 +305,7 @@ async function findOrCreateBookableSlot(db, {
     startTime: normStart,
     endTime: normEnd,
     tableNumber: tbl,
+    excludeBookingId,
   });
   if (overlap) {
     return { error: 'This time range overlaps with an existing booking on this turf', status: 400 };
@@ -369,6 +376,7 @@ async function getFlexibleStartOptions({
   durationMinutes = 60,
   intervalMinutes = 30,
   tableNumber = 1,
+  excludeBookingId = null,
 }) {
   const openMin = (Number(turf.opening_hour) || 5) * 60;
   const closeMin = (Number(turf.closing_hour) || 23) * 60;
@@ -387,12 +395,13 @@ async function getFlexibleStartOptions({
     JOIN slots s ON b.slot_id = s.id
     JOIN turfs t ON s.turf_id = t.id
     WHERE b.status NOT IN ('cancelled', 'rejected')
+      AND ($5::uuid IS NULL OR b.id <> $5::uuid)
       AND s.date = $1::date
       AND (
         (s.turf_id = $2 AND COALESCE(s.table_number, 1) = $3)
         OR ($4::int IS NOT NULL AND t.physical_resource_id = $4::int)
       )
-  `, [date, turf.id, tbl, turf.physical_resource_id || null]);
+  `, [date, turf.id, tbl, turf.physical_resource_id || null, excludeBookingId || null]);
 
   const busyRanges = bookingsRes.rows.map((r) => ({
     start: timeToMinutes(r.start_time),

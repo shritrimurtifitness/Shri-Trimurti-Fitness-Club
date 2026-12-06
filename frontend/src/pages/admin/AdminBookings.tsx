@@ -7,7 +7,7 @@ import { format, parse, isAfter, isSameDay, startOfDay } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, XCircle, Plus, CheckCircle2, IndianRupee, Smartphone, Wallet, Banknote, ArrowUp, ArrowDown, Filter, User, Calendar, Check, Copy, AlertCircle, Clock, MessageSquare, Zap, MapPin } from "lucide-react";
+import { Search, XCircle, Plus, CheckCircle2, IndianRupee, Smartphone, Wallet, Banknote, ArrowUp, ArrowDown, Filter, User, Calendar, Check, Copy, AlertCircle, Clock, MessageSquare, Zap, MapPin, Pencil } from "lucide-react";
 import { formatTime12Hour } from "@/lib/utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -185,6 +185,8 @@ export default function AdminBookings() {
         date: format(new Date(b.date), 'yyyy-MM-dd'),
         startTime: b.start_time ? formatTime12Hour(b.start_time) : "",
         endTime: b.end_time ? formatTime12Hour(b.end_time) : "",
+        rawStartTime: b.start_time || "",
+        rawEndTime: b.end_time || "",
         rawStatus: b.status,
         paymentStatus: b.payment_status,
         amount: Number(b.total_amount),
@@ -308,6 +310,120 @@ export default function AdminBookings() {
       fetchBookings();
     } catch {
       toast.error('Failed to complete payment');
+    }
+  };
+
+  // Edit / Reschedule Booking Modal State
+  const [editTarget, setEditTarget] = useState<any | null>(null);
+  const [editFacility, setEditFacility] = useState("cricket");
+  const [editDate, setEditDate] = useState("");
+  const [editStartInterval, setEditStartInterval] = useState<"00" | "30">("00");
+  const [editDuration, setEditDuration] = useState<60 | 90 | 120 | 180>(60);
+  const [editSlots, setEditSlots] = useState<any[]>([]);
+  const [editSelectedSlotId, setEditSelectedSlotId] = useState<string>("");
+  const [editAppliedCoupon, setEditAppliedCoupon] = useState<AppliedAdminCoupon | null>(null);
+  const [editNotifyWhatsApp, setEditNotifyWhatsApp] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const openEditModal = (b: any) => {
+    setEditTarget(b);
+    setEditFacility(b.facility || "cricket");
+    setEditDate(b.date);
+    const startParts = String(b.rawStartTime || "").split(":");
+    const startMin = parseInt(startParts[1] || "0", 10);
+    setEditStartInterval(startMin === 30 ? "30" : "00");
+
+    let durMins: 60 | 90 | 120 | 180 = 60;
+    if (b.rawStartTime && b.rawEndTime) {
+      const [sh, sm] = String(b.rawStartTime).split(":").map(Number);
+      const [eh, em] = String(b.rawEndTime).split(":").map(Number);
+      const diff = (eh * 60 + em) - (sh * 60 + sm);
+      if (diff === 90 || diff === 120 || diff === 180) durMins = diff;
+    }
+    setEditDuration(durMins);
+    const currentSlotId = b.rawStartTime && b.rawEndTime ? `custom_${b.rawStartTime}_${b.rawEndTime}` : "";
+    setEditSelectedSlotId(currentSlotId);
+    setEditAppliedCoupon(null);
+    setEditNotifyWhatsApp(false);
+  };
+
+  useEffect(() => {
+    if (!editTarget || !editDate) return;
+    let active = true;
+    const loadEditSlots = async () => {
+      try {
+        const flexRes = await api.get(
+          `/slots/flexible-options?date=${editDate}&facility_type=${editFacility}&duration=${editDuration}&interval=30&exclude_booking_id=${editTarget.id}`
+        );
+        if (!active) return;
+        if (flexRes.data?.is_closed) {
+          setEditSlots([]);
+          return;
+        }
+        const opts = Array.isArray(flexRes.data?.options) ? flexRes.data.options : [];
+        const filteredOpts = opts.filter((o: any) =>
+          editStartInterval === "30" ? o.is_half_hour : !o.is_half_hour
+        );
+        setEditSlots(
+          filteredOpts.map((o: any) => ({
+            id: `custom_${o.start_time}_${o.end_time}`,
+            start_time: o.start_time,
+            end_time: o.end_time,
+            price: o.price,
+            multi_hour_discount: o.multi_hour_discount || 0,
+            facility_name: flexRes.data.facility_name,
+            customRange: {
+              turf_id: flexRes.data.turf_id,
+              date: editDate,
+              start_time: o.start_time,
+              end_time: o.end_time,
+            },
+          }))
+        );
+      } catch {
+        if (active) setEditSlots([]);
+      }
+    };
+    loadEditSlots();
+    return () => { active = false; };
+  }, [editTarget, editFacility, editDate, editStartInterval, editDuration]);
+
+  const handleSaveEditBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    setSavingEdit(true);
+    try {
+      const chosenSlot = editSlots.find((s) => s.id === editSelectedSlotId);
+      const originalSlotId = editTarget.rawStartTime && editTarget.rawEndTime
+        ? `custom_${editTarget.rawStartTime}_${editTarget.rawEndTime}`
+        : "";
+      const slotChanged = Boolean(
+        chosenSlot &&
+        (editFacility !== editTarget.facility || editDate !== editTarget.date || chosenSlot.id !== originalSlotId)
+      );
+
+      const payload: any = {
+        notify_whatsapp: editNotifyWhatsApp,
+      };
+      if (slotChanged && chosenSlot?.customRange) {
+        payload.turf_id = chosenSlot.customRange.turf_id;
+        payload.facility_type = editFacility;
+        payload.date = chosenSlot.customRange.date;
+        payload.start_time = chosenSlot.customRange.start_time;
+        payload.end_time = chosenSlot.customRange.end_time;
+      }
+      if (!editTarget.couponCode && editAppliedCoupon) {
+        payload.coupon_code = editAppliedCoupon.code;
+      }
+
+      await api.patch(`/bookings/${editTarget.id}`, payload);
+      toast.success("Booking updated successfully!");
+      setEditTarget(null);
+      fetchBookings();
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || "Failed to update booking");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -620,6 +736,17 @@ export default function AdminBookings() {
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
                     </Button>
+                    {b.status !== 'cancelled' && b.status !== 'rejected' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 w-8 p-0 text-sky-400 hover:text-sky-300 hover:bg-sky-500/10"
+                        onClick={() => openEditModal(b)}
+                        title="Edit Slot or Add Coupon"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
                     {b.rawStatus === 'pending_verification' ? (
                       <>
                         <Button
@@ -812,6 +939,16 @@ export default function AdminBookings() {
                       </>
                     ) : (
                       <>
+                        {b.status !== 'cancelled' && b.status !== 'rejected' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-9 px-3 text-xs font-bold text-sky-400 border-sky-500/30 hover:bg-sky-500/10"
+                            onClick={() => openEditModal(b)}
+                          >
+                            <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
+                          </Button>
+                        )}
                         {b.paymentStatus === 'pending' && b.status !== 'cancelled' && b.status !== 'rejected' && (
                           <Button size="sm" className="flex-1 bg-primary text-primary-foreground h-9 text-xs font-bold shadow-sm"
                             onClick={() => { setPayTarget(b); setPayOpen(true); }}>
@@ -1037,6 +1174,167 @@ export default function AdminBookings() {
           </div>
         </div>
       )}
+
+      {editTarget && (() => {
+        const chosenSlot = editSlots.find((s) => s.id === editSelectedSlotId);
+        const editBasePrice = chosenSlot ? Number(chosenSlot.price) : Number(editTarget.amount || 0);
+        const existingDisc = Number(editTarget.discountAmount || 0);
+        const newDisc = editTarget.couponCode ? existingDisc : (editAppliedCoupon?.discountAmount || 0);
+        const editFinalTotal = Math.max(0, editBasePrice - newDisc);
+        const editNewRemaining = Math.max(0, editFinalTotal - Number(editTarget.paidAmount || 0));
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-3 sm:p-4 overflow-y-auto">
+            <div className="bg-card border border-border rounded-xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden shadow-turf">
+              <div className="shrink-0 px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4 border-b border-border/60">
+                <h3 className="font-heading font-semibold text-lg text-foreground flex items-center gap-2">
+                  <Pencil className="w-4 h-4 text-primary" />
+                  Edit Booking #{String(editTarget.id).slice(0, 8).toUpperCase()}
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {editTarget.customerName} • {editTarget.phone}
+                </p>
+              </div>
+
+              <form onSubmit={handleSaveEditBooking} className="flex flex-col flex-1 min-h-0">
+                <div className="flex-1 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4 space-y-3 sm:space-y-4">
+                  <div className="flex gap-3">
+                    <div className="flex-1">
+                      <label className="text-sm text-muted-foreground block mb-1">Event Type</label>
+                      <select
+                        value={editFacility}
+                        onChange={(e) => { setEditFacility(e.target.value); setEditSelectedSlotId(""); }}
+                        className="w-full border border-border bg-background rounded-md h-10 px-3 text-sm"
+                      >
+                        {facilityTypes.map((ft) => (
+                          <option key={ft} value={ft}>{ft.charAt(0).toUpperCase() + ft.slice(1)}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex-1">
+                      <label className="text-sm text-muted-foreground block mb-1">Date</label>
+                      <DatePicker
+                        date={editDate}
+                        setDate={(d) => { setEditDate(d ? format(d, "yyyy-MM-dd") : ""); setEditSelectedSlotId(""); }}
+                        className="bg-background h-10 w-full"
+                        placeholder="Booking Date"
+                        fromDate={startOfDay(new Date())}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">Start Interval</label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => { setEditStartInterval("00"); setEditSelectedSlotId(""); }}
+                          className={`h-9 px-1.5 rounded-md text-[11px] sm:text-xs font-bold border transition-all whitespace-nowrap ${
+                            editStartInterval === "00"
+                              ? "border-primary bg-primary/15 text-primary"
+                              : "border-border bg-background text-muted-foreground"
+                          }`}
+                        >
+                          :00 Hour
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setEditStartInterval("30"); setEditSelectedSlotId(""); }}
+                          className={`h-9 px-1.5 rounded-md text-[11px] sm:text-xs font-bold border transition-all whitespace-nowrap ${
+                            editStartInterval === "30"
+                              ? "border-primary bg-primary/15 text-primary"
+                              : "border-border bg-background text-muted-foreground"
+                          }`}
+                        >
+                          :30 Half-Hr
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">Duration</label>
+                      <select
+                        value={editDuration}
+                        onChange={(e) => { setEditDuration(Number(e.target.value) as 60 | 90 | 120 | 180); setEditSelectedSlotId(""); }}
+                        className="w-full h-9 border border-border bg-background rounded-md px-2 text-xs font-semibold"
+                      >
+                        <option value={60}>1 Hour</option>
+                        <option value={90}>1.5 Hours</option>
+                        <option value={120}>2 Hours</option>
+                        <option value={180}>3 Hours</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-sm text-muted-foreground block mb-1">Available Slot</label>
+                    <select
+                      value={editSelectedSlotId}
+                      onChange={(e) => { setEditSelectedSlotId(e.target.value); setEditAppliedCoupon(null); }}
+                      className="w-full border border-border bg-background rounded-md h-10 px-3 text-sm"
+                    >
+                      <option value="">Keep current ({editTarget.date} • {editTarget.startTime} - {editTarget.endTime})</option>
+                      {editSlots.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {formatTime12Hour(s.start_time)} - {formatTime12Hour(s.end_time)} {s.facility_name ? `(${s.facility_name})` : ""} • ₹{s.price}
+                          {s.multi_hour_discount > 0 ? ` (₹${s.multi_hour_discount} multi-hr off)` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {editTarget.couponCode ? (
+                    <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs flex items-center justify-between">
+                      <span className="text-emerald-400 font-semibold">Coupon Applied: {editTarget.couponCode}</span>
+                      <span className="font-bold text-emerald-400">-₹{editTarget.discountAmount}</span>
+                    </div>
+                  ) : (
+                    <AdminCouponField
+                      phone={editTarget.phone || ""}
+                      slotPrice={editBasePrice}
+                      slotCount={Math.max(1, Math.floor(editDuration / 60))}
+                      appliedCoupon={editAppliedCoupon}
+                      onApply={setEditAppliedCoupon}
+                    />
+                  )}
+
+                  <div className="rounded-xl bg-muted/40 border border-border p-3 text-xs space-y-1">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Updated Total:</span>
+                      <span className="font-bold text-foreground">₹{editFinalTotal}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Already Paid:</span>
+                      <span className="font-semibold text-emerald-500">₹{editTarget.paidAmount}</span>
+                    </div>
+                    <div className="flex justify-between pt-1 border-t border-border/60">
+                      <span className="text-muted-foreground font-semibold">New Balance Due:</span>
+                      <span className="font-bold text-amber-500">₹{editNewRemaining}</span>
+                    </div>
+                  </div>
+
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={editNotifyWhatsApp}
+                      onChange={(e) => setEditNotifyWhatsApp(e.target.checked)}
+                      className="rounded border-border"
+                    />
+                    <span>Send updated confirmation pass on WhatsApp</span>
+                  </label>
+                </div>
+
+                <div className="shrink-0 flex gap-3 px-4 py-3 sm:px-6 sm:py-4 border-t border-border/60 bg-card">
+                  <Button type="button" variant="outline" className="flex-1" onClick={() => setEditTarget(null)}>Cancel</Button>
+                  <Button type="submit" disabled={savingEdit} className="flex-1 bg-gradient-turf text-primary-foreground font-semibold">
+                    {savingEdit ? "Saving..." : "Save Changes"}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
 
       <Dialog open={payOpen} onOpenChange={setPayOpen}>
         <DialogContent className="sm:max-w-[400px]">
