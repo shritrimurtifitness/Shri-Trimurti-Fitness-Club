@@ -24,9 +24,9 @@ export default function AdminBookings() {
   const [facilityTypes, setFacilityTypes] = useState<string[]>([]);
   
   // Advanced Filters
-  const [timelineFilter, setTimelineFilter] = useState<'all' | 'today' | 'upcoming' | 'past'>('all');
+  const [timelineFilter, setTimelineFilter] = useState<'all' | 'today' | 'upcoming' | 'past'>('today');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'needs_review' | 'paid' | 'pending'>('all');
-  const [sortConfig, setSortConfig] = useState<{ key: 'date' | 'amount' | 'customer'; direction: 'asc' | 'desc' | null }>({ key: 'date', direction: 'desc' });
+  const [sortConfig, setSortConfig] = useState<{ key: 'date' | 'amount' | 'customer'; direction: 'asc' | 'desc' | null }>({ key: 'date', direction: 'asc' });
 
   useEffect(() => {
     api.get('/facilities').then(res => {
