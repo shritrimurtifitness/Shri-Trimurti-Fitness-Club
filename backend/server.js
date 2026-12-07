@@ -189,6 +189,7 @@ server.listen(PORT, async () => {
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS google_place_id TEXT DEFAULT 'ChIJka6HtZytwTsRhsXYjieJfYU'`);
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS show_testimonials BOOLEAN DEFAULT false`);
     await pool.query(`ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS multi_hour_discount_per_hour INTEGER DEFAULT 100`);
+    await pool.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS custom_discount NUMERIC(10,2) DEFAULT 0`);
 
     // WhatsApp template analytics & delivery logs expansion
     await pool.query(`ALTER TABLE whatsapp_logs ADD COLUMN IF NOT EXISTS wamid TEXT`);

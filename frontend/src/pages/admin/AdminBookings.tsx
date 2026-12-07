@@ -64,12 +64,16 @@ export default function AdminBookings() {
   const [bPaidAmount, setBPaidAmount] = useState<number>(0);
   const [bPayMode, setBPayMode] = useState<"pay_at_turf" | "cash" | "upi">("pay_at_turf");
   const [bAppliedCoupon, setBAppliedCoupon] = useState<AppliedAdminCoupon | null>(null);
+  const [bCustomDiscount, setBCustomDiscount] = useState<number>(0);
   const [bStartInterval, setBStartInterval] = useState<"00" | "30">("00");
   const [bDuration, setBDuration] = useState<60 | 90 | 120 | 180>(60);
 
   const selectedSlotObj = bSlots.find((s) => s.id === selectedSlot);
   const selectedSlotPrice = Number(selectedSlotObj?.price || 0);
-  const discountedSlotPrice = Math.max(0, selectedSlotPrice - (bAppliedCoupon?.discountAmount || 0));
+  const discountedSlotPrice = Math.max(
+    0,
+    selectedSlotPrice - (bAppliedCoupon?.discountAmount || 0) - Math.max(0, Number(bCustomDiscount) || 0)
+  );
 
   // Mark as Paid Dialog
   const [payOpen, setPayOpen] = useState(false);
@@ -165,6 +169,7 @@ export default function AdminBookings() {
             paid_amount: Number(bPaidAmount) || 0,
             is_manual: true,
             payment_method: bPayMode,
+            custom_discount: Math.max(0, Math.round(Number(bCustomDiscount) || 0)),
             ...(bAppliedCoupon ? { coupon_code: bAppliedCoupon.code } : {})
           }
         : {
@@ -174,6 +179,7 @@ export default function AdminBookings() {
             paid_amount: Number(bPaidAmount) || 0,
             is_manual: true,
             payment_method: bPayMode,
+            custom_discount: Math.max(0, Math.round(Number(bCustomDiscount) || 0)),
             ...(bAppliedCoupon ? { coupon_code: bAppliedCoupon.code } : {})
           };
 
@@ -182,6 +188,7 @@ export default function AdminBookings() {
       setShowModal(false);
       setBPaidAmount(0); // Reset
       setBAppliedCoupon(null);
+      setBCustomDiscount(0);
       setBName(""); setBPhone(""); setSelectedSlot(""); // Full reset
       fetchBookings();
     } catch (e: any) {
@@ -210,6 +217,7 @@ export default function AdminBookings() {
         paymentMode: b.payment_mode,
         couponCode: b.coupon_code || null,
         discountAmount: Number(b.discount_amount || 0),
+        customDiscount: Number(b.custom_discount || 0),
         utrNumber: b.utr_number,
         isManual: !!b.is_manual,
         get status() {
@@ -337,6 +345,7 @@ export default function AdminBookings() {
   const [editSlots, setEditSlots] = useState<any[]>([]);
   const [editSelectedSlotId, setEditSelectedSlotId] = useState<string>("");
   const [editAppliedCoupon, setEditAppliedCoupon] = useState<AppliedAdminCoupon | null>(null);
+  const [editCustomDiscount, setEditCustomDiscount] = useState<number>(0);
   const [editNotifyWhatsApp, setEditNotifyWhatsApp] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -359,6 +368,7 @@ export default function AdminBookings() {
     const currentSlotId = b.rawStartTime && b.rawEndTime ? `custom_${b.rawStartTime}_${b.rawEndTime}` : "";
     setEditSelectedSlotId(currentSlotId);
     setEditAppliedCoupon(null);
+    setEditCustomDiscount(Number(b.customDiscount || 0));
     setEditNotifyWhatsApp(false);
   };
 
@@ -419,6 +429,7 @@ export default function AdminBookings() {
 
       const payload: any = {
         notify_whatsapp: editNotifyWhatsApp,
+        custom_discount: Math.max(0, Math.round(Number(editCustomDiscount) || 0)),
       };
       if (slotChanged && chosenSlot?.customRange) {
         payload.turf_id = chosenSlot.customRange.turf_id;
@@ -711,6 +722,11 @@ export default function AdminBookings() {
                     </div>
                     <div className="flex flex-col text-[11px]">
                       <span className="text-foreground">Total: ₹{b.amount}</span>
+                      {b.discountAmount > 0 && (
+                        <span className="text-sky-400 font-medium">
+                          Discount: -₹{b.discountAmount}{b.couponCode ? ` (${b.couponCode})` : ""}
+                        </span>
+                      )}
                       <span className="text-emerald-500 font-medium">Paid: ₹{b.paidAmount}</span>
                       {b.remainingAmount > 0 && (
                         <span className="text-amber-500 font-bold">Balance: ₹{b.remainingAmount}</span>
@@ -1094,21 +1110,52 @@ export default function AdminBookings() {
               </div>
 
               {selectedSlotPrice > 0 && (
-                <AdminCouponField
-                  phone={bPhone}
-                  slotPrice={selectedSlotPrice}
-                  slotCount={Math.max(1, Math.floor(bDuration / 60))}
-                  appliedCoupon={bAppliedCoupon}
-                  onApply={(c) => {
-                    setBAppliedCoupon(c);
-                    const finalP = Math.max(0, selectedSlotPrice - (c?.discountAmount || 0));
-                    if (bPayMode !== "pay_at_turf") {
-                      setBPaidAmount(finalP);
-                    } else if (bPaidAmount > finalP) {
-                      setBPaidAmount(finalP);
-                    }
-                  }}
-                />
+                <>
+                  <AdminCouponField
+                    phone={bPhone}
+                    slotPrice={selectedSlotPrice}
+                    slotCount={Math.max(1, Math.floor(bDuration / 60))}
+                    appliedCoupon={bAppliedCoupon}
+                    onApply={(c) => {
+                      setBAppliedCoupon(c);
+                      const finalP = Math.max(0, selectedSlotPrice - (c?.discountAmount || 0) - Math.max(0, Number(bCustomDiscount) || 0));
+                      if (bPayMode !== "pay_at_turf") {
+                        setBPaidAmount(finalP);
+                      } else if (bPaidAmount > finalP) {
+                        setBPaidAmount(finalP);
+                      }
+                    }}
+                  />
+
+                  <div>
+                    <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
+                      Custom Extra Discount (₹)
+                    </label>
+                    <div className="relative">
+                      <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                      <input
+                        type="number"
+                        min={0}
+                        max={Math.max(0, selectedSlotPrice - (bAppliedCoupon?.discountAmount || 0))}
+                        value={bCustomDiscount || ""}
+                        onChange={(e) => {
+                          const val = Math.max(0, parseInt(e.target.value || "0", 10) || 0);
+                          const maxAllowed = Math.max(0, selectedSlotPrice - (bAppliedCoupon?.discountAmount || 0));
+                          const clamped = Math.min(val, maxAllowed);
+                          setBCustomDiscount(clamped);
+                          const finalP = Math.max(0, selectedSlotPrice - (bAppliedCoupon?.discountAmount || 0) - clamped);
+                          if (bPayMode !== "pay_at_turf") {
+                            setBPaidAmount(finalP);
+                          } else if (bPaidAmount > finalP) {
+                            setBPaidAmount(finalP);
+                          }
+                        }}
+                        className="w-full h-10 pl-10 bg-background border border-border rounded-md text-sm"
+                        placeholder="0"
+                      />
+                    </div>
+                  </div>
+                </>
               )}
 
               <div>
@@ -1193,9 +1240,12 @@ export default function AdminBookings() {
       {editTarget && (() => {
         const chosenSlot = editSlots.find((s) => s.id === editSelectedSlotId);
         const editBasePrice = chosenSlot ? Number(chosenSlot.price) : Number(editTarget.amount || 0);
-        const existingDisc = Number(editTarget.discountAmount || 0);
-        const newDisc = editTarget.couponCode ? existingDisc : (editAppliedCoupon?.discountAmount || 0);
-        const editFinalTotal = Math.max(0, editBasePrice - newDisc);
+        const existingCouponDisc = editTarget.couponCode
+          ? Math.max(0, Number(editTarget.discountAmount || 0) - Number(editTarget.customDiscount || 0))
+          : 0;
+        const couponDisc = editTarget.couponCode ? existingCouponDisc : (editAppliedCoupon?.discountAmount || 0);
+        const customDisc = Math.max(0, Number(editCustomDiscount) || 0);
+        const editFinalTotal = Math.max(0, editBasePrice - couponDisc - customDisc);
         const editNewRemaining = Math.max(0, editFinalTotal - Number(editTarget.paidAmount || 0));
 
         return (
@@ -1301,7 +1351,7 @@ export default function AdminBookings() {
                   {editTarget.couponCode ? (
                     <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs flex items-center justify-between">
                       <span className="text-emerald-400 font-semibold">Coupon Applied: {editTarget.couponCode}</span>
-                      <span className="font-bold text-emerald-400">-₹{editTarget.discountAmount}</span>
+                      <span className="font-bold text-emerald-400">-₹{couponDisc}</span>
                     </div>
                   ) : (
                     <AdminCouponField
@@ -1312,6 +1362,28 @@ export default function AdminBookings() {
                       onApply={setEditAppliedCoupon}
                     />
                   )}
+
+                  <div>
+                    <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
+                      Custom Extra Discount (₹)
+                    </label>
+                    <div className="relative">
+                      <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                      <input
+                        type="number"
+                        min={0}
+                        max={Math.max(0, editBasePrice - couponDisc)}
+                        value={editCustomDiscount || ""}
+                        onChange={(e) => {
+                          const val = Math.max(0, parseInt(e.target.value || "0", 10) || 0);
+                          const maxAllowed = Math.max(0, editBasePrice - couponDisc);
+                          setEditCustomDiscount(Math.min(val, maxAllowed));
+                        }}
+                        className="w-full h-10 pl-10 bg-background border border-border rounded-md text-sm"
+                        placeholder="0"
+                      />
+                    </div>
+                  </div>
 
                   <div className="rounded-xl bg-muted/40 border border-border p-3 text-xs space-y-1">
                     <div className="flex justify-between">

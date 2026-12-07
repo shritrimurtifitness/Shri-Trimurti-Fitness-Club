@@ -29,6 +29,7 @@ router.post('/', bookingLimiter, async (req, res) => {
       paid_amount = 0,
       payment_method,
       coupon_code,
+      custom_discount = 0,
     } = req.body;
     const is_manual = req.body.is_manual || req.body.isManual;
     const hasCustomRange = Boolean(!rawSlotId && turf_id && customDate && customStartTime && customEndTime);
@@ -227,7 +228,21 @@ router.post('/', bookingLimiter, async (req, res) => {
       couponDiscount = Number(couponValidation.discount_amount) || 0;
     }
 
-    const finalTotal = Math.max(0, totalAmount - couponDiscount);
+    // Optional Admin Custom Discount (only allowed with valid admin/staff Bearer token)
+    let customDiscountNum = 0;
+    const rawCustomDiscount = Math.max(0, Math.round(Number(custom_discount) || 0));
+    if (rawCustomDiscount > 0 && is_manual && req.headers.authorization?.startsWith('Bearer ')) {
+      try {
+        const jwt = require('jsonwebtoken');
+        const decoded = jwt.verify(req.headers.authorization.split(' ')[1], process.env.JWT_SECRET);
+        if (decoded && (decoded.role === 'admin' || decoded.role === 'staff')) {
+          customDiscountNum = rawCustomDiscount;
+        }
+      } catch {}
+    }
+
+    const totalDiscount = Math.min(totalAmount, couponDiscount + customDiscountNum);
+    const finalTotal = Math.max(0, totalAmount - totalDiscount);
     const paidAmountNum = Number(paid_amount) || 0;
     const remainingAmount = Math.max(0, finalTotal - paidAmountNum);
     const paymentStatus = (paidAmountNum >= finalTotal || (paidAmountNum > 0 && remainingAmount === 0)) ? 'paid' : 'pending';
@@ -236,11 +251,11 @@ router.post('/', bookingLimiter, async (req, res) => {
 
     // Create booking
     const booking = await pool.query(
-      `INSERT INTO bookings (user_id, slot_id, status, payment_status, paid_amount, remaining_amount, is_manual, payment_mode, coupon_code, discount_amount) 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+      `INSERT INTO bookings (user_id, slot_id, status, payment_status, paid_amount, remaining_amount, is_manual, payment_mode, coupon_code, discount_amount, custom_discount) 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
       [
         userId, slot_id, bookingStatus, paymentStatus, paidAmountNum, remainingAmount,
-        !!is_manual, effectivePaymentMode, appliedCoupon ? appliedCoupon.code : null, couponDiscount
+        !!is_manual, effectivePaymentMode, appliedCoupon ? appliedCoupon.code : null, totalDiscount, customDiscountNum
       ]
     );
 
@@ -295,7 +310,7 @@ router.post('/', bookingLimiter, async (req, res) => {
         remainingAmount: remainingAmount,
         paymentMethod: effectivePaymentMode,
         couponCode: appliedCoupon ? appliedCoupon.code : null,
-        discountAmount: couponDiscount,
+        discountAmount: totalDiscount,
         multiHourDiscount,
         qrToken: booking.rows[0].qr_token,
       }).catch(err => console.error('[MANUAL BOOKING WHATSAPP CONFIRM ERROR]', err.message));
@@ -426,9 +441,10 @@ router.patch('/:id/pay', authMiddleware, async (req, res) => {
     }
 
     const booking = bookingResult.rows[0];
-    const payAmount = Number(amount) || Number(booking.remaining_amount);
+    const netTotal = Math.max(0, Number(booking.price) - Number(booking.discount_amount || 0));
+    const payAmount = amount !== undefined && amount !== null ? Number(amount) : Number(booking.remaining_amount);
     const newPaidAmount = Number(booking.paid_amount) + payAmount;
-    const newRemainingAmount = Math.max(0, Number(booking.price) - newPaidAmount);
+    const newRemainingAmount = Math.max(0, netTotal - newPaidAmount);
     const newPaymentStatus = newRemainingAmount === 0 ? 'paid' : 'pending';
 
     const updated = await client.query(
@@ -759,6 +775,7 @@ router.patch('/:id', authMiddleware, async (req, res) => {
       end_time: newEndTime,
       table_number = 1,
       coupon_code,
+      custom_discount,
       notify_whatsapp = false,
     } = req.body || {};
 
@@ -866,7 +883,12 @@ router.patch('/:id', authMiddleware, async (req, res) => {
       (hasAdjacent && slotDurationMins >= 60 ? extraHourDiscount : 0);
 
     let appliedCouponCode = existing.coupon_code || null;
-    let appliedDiscount = Number(existing.discount_amount || 0);
+    let couponDiscountPortion = existing.coupon_code
+      ? Math.max(0, Number(existing.discount_amount || 0) - Number(existing.custom_discount || 0))
+      : 0;
+    let customDiscountPortion = custom_discount !== undefined
+      ? Math.max(0, Math.round(Number(custom_discount) || 0))
+      : Number(existing.custom_discount || 0);
     let newlyAppliedCoupon = null;
 
     if (!existing.coupon_code && coupon_code && typeof coupon_code === 'string' && coupon_code.trim()) {
@@ -881,9 +903,10 @@ router.patch('/:id', authMiddleware, async (req, res) => {
       }
       newlyAppliedCoupon = couponValidation.coupon;
       appliedCouponCode = couponValidation.coupon.code;
-      appliedDiscount = Number(couponValidation.discount_amount) || 0;
+      couponDiscountPortion = Number(couponValidation.discount_amount) || 0;
     }
 
+    const appliedDiscount = Math.min(newBaseAmount, couponDiscountPortion + customDiscountPortion);
     const finalTotal = Math.max(0, newBaseAmount - appliedDiscount);
     const paidAmountNum = Number(existing.paid_amount || 0);
     const newRemaining = Math.max(0, finalTotal - paidAmountNum);
@@ -895,10 +918,11 @@ router.patch('/:id', authMiddleware, async (req, res) => {
            remaining_amount = $2,
            payment_status = $3,
            coupon_code = $4,
-           discount_amount = $5
-       WHERE id = $6
+           discount_amount = $5,
+           custom_discount = $6
+       WHERE id = $7
        RETURNING *`,
-      [targetSlotId, newRemaining, newPaymentStatus, appliedCouponCode, appliedDiscount, id]
+      [targetSlotId, newRemaining, newPaymentStatus, appliedCouponCode, appliedDiscount, customDiscountPortion, id]
     );
 
     if (newlyAppliedCoupon && phone10) {
@@ -906,7 +930,7 @@ router.patch('/:id', authMiddleware, async (req, res) => {
         couponId: newlyAppliedCoupon.id,
         bookingId: id,
         phone: phone10,
-        discountAmount: appliedDiscount,
+        discountAmount: couponDiscountPortion,
       });
     }
 
