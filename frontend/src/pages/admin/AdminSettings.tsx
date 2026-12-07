@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { User, Mail, Lock, ShieldAlert, Download, LogOut, ShieldCheck, Trash2, AlertTriangle, KeyRound, MapPin, Phone, Clock, Globe, MessageSquare, QrCode, IndianRupee, Check, Sparkles, Upload, Loader2, CheckCircle2, Coins, Award, Trophy, Search, Gift, RefreshCw, CalendarX } from "lucide-react";
+import { User, Mail, Lock, ShieldAlert, Download, LogOut, ShieldCheck, Trash2, AlertTriangle, KeyRound, MapPin, Phone, Clock, Globe, MessageSquare, QrCode, IndianRupee, Check, Sparkles, Upload, Loader2, CheckCircle2, Coins, Award, Trophy, Search, Gift, RefreshCw, CalendarX, Fingerprint, Smartphone } from "lucide-react";
+import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -64,6 +65,58 @@ export default function AdminSettings() {
   const [showTestimonials, setShowTestimonials] = useState(false);
   const [togglingTestimonials, setTogglingTestimonials] = useState(false);
   const [showLocationMap, setShowLocationMap] = useState(true);
+  const [passkeys, setPasskeys] = useState<any[]>([]);
+  const [enrollingBiometric, setEnrollingBiometric] = useState(false);
+  const supportsBiometrics = typeof window !== "undefined" && browserSupportsWebAuthn();
+
+  const loadPasskeys = async () => {
+    try {
+      const res = await api.get("/auth/webauthn/credentials");
+      setPasskeys(Array.isArray(res.data?.credentials) ? res.data.credentials : []);
+    } catch {
+      setPasskeys([]);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "account") {
+      loadPasskeys();
+    }
+  }, [activeTab]);
+
+  const handleEnableBiometrics = async () => {
+    setEnrollingBiometric(true);
+    try {
+      const optRes = await api.post("/auth/webauthn/register-options");
+      const attResp = await startRegistration({ optionsJSON: optRes.data });
+      const verifyRes = await api.post("/auth/webauthn/register-verify", {
+        response: attResp,
+      });
+      if (verifyRes.data?.verified) {
+        localStorage.setItem("adminBiometricEnabled", "true");
+        toast.success("Fingerprint / Biometric unlock enabled for this device!");
+        loadPasskeys();
+      }
+    } catch (err: any) {
+      if (err?.name === "NotAllowedError") {
+        toast.error("Biometric prompt was cancelled.");
+      } else {
+        toast.error(err?.response?.data?.error || err?.message || "Failed to enable biometric login");
+      }
+    } finally {
+      setEnrollingBiometric(false);
+    }
+  };
+
+  const handleRemovePasskey = async (id: string) => {
+    try {
+      await api.delete(`/auth/webauthn/credentials/${id}`);
+      toast.success("Biometric device removed");
+      loadPasskeys();
+    } catch {
+      toast.error("Failed to remove device");
+    }
+  };
   const [togglingLocationMap, setTogglingLocationMap] = useState(false);
 
   const [savingContact, setSavingContact] = useState(false);
@@ -518,6 +571,69 @@ export default function AdminSettings() {
                     </Button>
                   </div>
                 </form>
+              </section>
+
+              {/* Biometric / Fingerprint Unlock */}
+              <section className="bg-card border border-border rounded-2xl p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Fingerprint className="w-5 h-5 text-primary" />
+                      <h3 className="font-heading font-bold text-lg">Fingerprint / Biometric Unlock</h3>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Sign in with 1 tap using your Samsung / Android Fingerprint or device biometrics on this PWA.
+                    </p>
+                  </div>
+                  {supportsBiometrics ? (
+                    <Button
+                      type="button"
+                      onClick={handleEnableBiometrics}
+                      disabled={enrollingBiometric}
+                      className="bg-gradient-turf text-primary-foreground font-bold shrink-0 gap-2"
+                    >
+                      {enrollingBiometric ? <Loader2 className="w-4 h-4 animate-spin" /> : <Fingerprint className="w-4 h-4" />}
+                      {enrollingBiometric ? "Waiting for Sensor..." : "Enable on This Device"}
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-amber-500 font-semibold">
+                      Biometrics not supported on this browser
+                    </span>
+                  )}
+                </div>
+
+                {passkeys.length > 0 && (
+                  <div className="border-t border-border/50 pt-4 space-y-2.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                      Enrolled Devices ({passkeys.length})
+                    </p>
+                    {passkeys.map((pk) => (
+                      <div key={pk.id} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-background border border-border">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                            <Smartphone className="w-4 h-4 text-primary" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-foreground truncate">{pk.device_name || "Registered Device"}</p>
+                            <p className="text-[11px] text-muted-foreground">
+                              Added {new Date(pk.created_at).toLocaleDateString()}
+                              {pk.last_used_at ? ` • Last used ${new Date(pk.last_used_at).toLocaleDateString()}` : ""}
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemovePasskey(pk.id)}
+                          className="text-destructive hover:text-destructive hover:bg-destructive/10 h-8 px-2.5 text-xs"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 mr-1" /> Remove
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </section>
             </div>
           )}

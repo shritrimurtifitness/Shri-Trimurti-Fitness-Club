@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Lock, Mail, KeyRound, ArrowRightLeft, Loader2 } from "lucide-react";
+import { Lock, Mail, KeyRound, ArrowRightLeft, Loader2, Fingerprint } from "lucide-react";
+import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
@@ -14,6 +15,8 @@ export default function AdminLogin() {
   const [rememberMe, setRememberMe] = useState(() => localStorage.getItem("adminRememberMe") !== "false");
   const [loginMode, setLoginMode] = useState<"password" | "pin">("password");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isBiometricLoading, setIsBiometricLoading] = useState(false);
+  const supportsBiometrics = typeof window !== "undefined" && browserSupportsWebAuthn();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -52,6 +55,41 @@ export default function AdminLogin() {
       toast.error(error.response?.data?.error || "Invalid credentials.");
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleBiometricLogin = async () => {
+    setIsBiometricLoading(true);
+    try {
+      const optRes = await api.post("/auth/webauthn/login-options", {
+        email: email.trim() || undefined,
+      });
+      const { options, challengeToken } = optRes.data;
+      const authResp = await startAuthentication({ optionsJSON: options });
+      const verifyRes = await api.post("/auth/webauthn/login-verify", {
+        response: authResp,
+        challengeToken,
+        rememberMe,
+      });
+
+      localStorage.setItem("adminToken", verifyRes.data.token);
+      localStorage.setItem("adminLastActive", Date.now().toString());
+      localStorage.setItem("adminBiometricEnabled", "true");
+      if (verifyRes.data.user?.email) {
+        localStorage.setItem("savedAdminEmail", verifyRes.data.user.email);
+      }
+
+      const user = verifyRes.data.user;
+      toast.success(user.role === "admin" ? "Unlocked with biometrics!" : `Welcome, ${user.name}!`);
+      navigate("/admin");
+    } catch (error: any) {
+      if (error?.name === "NotAllowedError") {
+        toast.error("Biometric verification cancelled.");
+      } else {
+        toast.error(error?.response?.data?.error || error?.message || "Biometric login failed");
+      }
+    } finally {
+      setIsBiometricLoading(false);
     }
   };
 
@@ -163,6 +201,19 @@ export default function AdminLogin() {
                 loginMode === "password" ? "Sign In with Password" : "Login with PIN"
               )}
             </Button>
+
+            {supportsBiometrics && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleBiometricLogin}
+                disabled={isBiometricLoading || isSubmitting}
+                className="w-full border-primary/30 bg-primary/5 hover:bg-primary/15 text-primary font-bold h-11 gap-2"
+              >
+                {isBiometricLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Fingerprint className="w-5 h-5" />}
+                {isBiometricLoading ? "Verifying Fingerprint..." : "Unlock with Fingerprint / Biometrics"}
+              </Button>
+            )}
 
             {/* <p className="text-[10px] text-muted-foreground text-center pt-2">
               Default: {loginMode === "password" ? "admin123" : "PIN 1234"}

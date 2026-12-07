@@ -198,6 +198,22 @@ server.listen(PORT, async () => {
     await pool.query(`ALTER TABLE whatsapp_logs ADD COLUMN IF NOT EXISTS error_message TEXT`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_wamid ON whatsapp_logs(wamid)`).catch(() => {});
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_whatsapp_logs_created_at ON whatsapp_logs(created_at DESC)`).catch(() => {});
+
+    // WebAuthn / Biometric Passkeys table for Admin & Staff PWA unlock
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_passkeys (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        credential_id TEXT NOT NULL UNIQUE,
+        public_key TEXT NOT NULL,
+        counter BIGINT NOT NULL DEFAULT 0,
+        transports TEXT[],
+        device_name TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        last_used_at TIMESTAMPTZ
+      )
+    `);
+    await pool.query(`CREATE INDEX IF NOT EXISTS idx_user_passkeys_user_id ON user_passkeys(user_id)`).catch(() => {});
     
     // Auto-update legacy review links to the new official Koparde location
     await pool.query(`
