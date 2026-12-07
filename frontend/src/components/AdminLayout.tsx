@@ -108,6 +108,7 @@ export default function AdminLayout() {
 
   const handleLogout = () => {
     localStorage.removeItem("adminToken");
+    sessionStorage.setItem("adminJustLoggedOut", "true");
     navigate("/admin/login");
   };
 

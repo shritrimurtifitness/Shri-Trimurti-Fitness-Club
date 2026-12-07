@@ -8,6 +8,17 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import api from "@/lib/api";
 
+function isTokenValid(token: string | null): boolean {
+  if (!token) return false;
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1]));
+    if (!payload.exp) return true;
+    return payload.exp * 1000 > Date.now();
+  } catch {
+    return false;
+  }
+}
+
 export default function AdminLogin() {
   const [email, setEmail] = useState(() => localStorage.getItem("savedAdminEmail") || "shritrimurtifitness@gmail.com");
   const [password, setPassword] = useState("");
@@ -19,9 +30,62 @@ export default function AdminLogin() {
   const supportsBiometrics = typeof window !== "undefined" && browserSupportsWebAuthn();
   const navigate = useNavigate();
 
+  const handleBiometricLogin = async (silentIfBlocked = false) => {
+    setIsBiometricLoading(true);
+    try {
+      const optRes = await api.post("/auth/webauthn/login-options", {
+        email: email.trim() || undefined,
+      });
+      const { options, challengeToken } = optRes.data;
+      const authResp = await startAuthentication({ optionsJSON: options });
+      const verifyRes = await api.post("/auth/webauthn/login-verify", {
+        response: authResp,
+        challengeToken,
+        rememberMe,
+      });
+
+      sessionStorage.removeItem("adminJustLoggedOut");
+      localStorage.setItem("adminToken", verifyRes.data.token);
+      localStorage.setItem("adminLastActive", Date.now().toString());
+      localStorage.setItem("adminBiometricEnabled", "true");
+      if (verifyRes.data.user?.email) {
+        localStorage.setItem("savedAdminEmail", verifyRes.data.user.email);
+      }
+
+      const user = verifyRes.data.user;
+      toast.success(user.role === "admin" ? "Unlocked with biometrics!" : `Welcome, ${user.name}!`);
+      navigate("/admin");
+    } catch (error: any) {
+      if (silentIfBlocked) return;
+      if (error?.name === "NotAllowedError") {
+        toast.error("Biometric verification cancelled.");
+      } else {
+        toast.error(error?.response?.data?.error || error?.message || "Biometric login failed");
+      }
+    } finally {
+      setIsBiometricLoading(false);
+    }
+  };
+
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('expired') === 'true') {
+    const isExpired = new URLSearchParams(window.location.search).get('expired') === 'true';
+    const existingToken = localStorage.getItem("adminToken");
+    if (!isExpired && isTokenValid(existingToken)) {
+      navigate("/admin", { replace: true });
+      return;
+    }
+
+    if (isExpired) {
       toast.error("Your session has expired. Please log in to continue.");
+    }
+
+    const justLoggedOut = sessionStorage.getItem("adminJustLoggedOut") === "true";
+    const bioEnabled = localStorage.getItem("adminBiometricEnabled") === "true";
+    if (supportsBiometrics && bioEnabled && !justLoggedOut) {
+      const t = setTimeout(() => {
+        handleBiometricLogin(true);
+      }, 250);
+      return () => clearTimeout(t);
     }
   }, []);
 
@@ -38,6 +102,7 @@ export default function AdminLogin() {
         ? await api.post('/auth/login', { email, password, rememberMe })
         : await api.post('/auth/login-pin', { email, pin, rememberMe });
 
+      sessionStorage.removeItem("adminJustLoggedOut");
       localStorage.setItem("adminToken", response.data.token);
       localStorage.setItem("adminLastActive", Date.now().toString());
       if (rememberMe) {
@@ -55,41 +120,6 @@ export default function AdminLogin() {
       toast.error(error.response?.data?.error || "Invalid credentials.");
     } finally {
       setIsSubmitting(false);
-    }
-  };
-
-  const handleBiometricLogin = async () => {
-    setIsBiometricLoading(true);
-    try {
-      const optRes = await api.post("/auth/webauthn/login-options", {
-        email: email.trim() || undefined,
-      });
-      const { options, challengeToken } = optRes.data;
-      const authResp = await startAuthentication({ optionsJSON: options });
-      const verifyRes = await api.post("/auth/webauthn/login-verify", {
-        response: authResp,
-        challengeToken,
-        rememberMe,
-      });
-
-      localStorage.setItem("adminToken", verifyRes.data.token);
-      localStorage.setItem("adminLastActive", Date.now().toString());
-      localStorage.setItem("adminBiometricEnabled", "true");
-      if (verifyRes.data.user?.email) {
-        localStorage.setItem("savedAdminEmail", verifyRes.data.user.email);
-      }
-
-      const user = verifyRes.data.user;
-      toast.success(user.role === "admin" ? "Unlocked with biometrics!" : `Welcome, ${user.name}!`);
-      navigate("/admin");
-    } catch (error: any) {
-      if (error?.name === "NotAllowedError") {
-        toast.error("Biometric verification cancelled.");
-      } else {
-        toast.error(error?.response?.data?.error || error?.message || "Biometric login failed");
-      }
-    } finally {
-      setIsBiometricLoading(false);
     }
   };
 
@@ -206,7 +236,7 @@ export default function AdminLogin() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={handleBiometricLogin}
+                onClick={() => handleBiometricLogin(false)}
                 disabled={isBiometricLoading || isSubmitting}
                 className="w-full border-primary/30 bg-primary/5 hover:bg-primary/15 text-primary font-bold h-11 gap-2"
               >
