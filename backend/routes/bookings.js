@@ -962,23 +962,41 @@ router.patch('/:id', authMiddleware, async (req, res) => {
       });
 
       if (notify_whatsapp && phone10) {
-        const slotTimeLabel = `${formatTime12h(targetSlot.start_time)} – ${formatTime12h(targetSlot.end_time)}`;
-        whatsappService.sendBookingConfirmationTicket({
-          phone: phone10,
-          bookingId: id,
-          customerName: existing.customer_name,
-          turfName: targetSlot.turf_name,
-          date: slotDateStr,
-          slots: [slotTimeLabel],
-          totalAmount: finalTotal,
-          paidAmount: paidAmountNum,
-          remainingAmount: newRemaining,
-          paymentMethod: existing.payment_mode || (newRemaining > 0 ? 'pay_at_turf' : 'upi_qr'),
-          couponCode: appliedCouponCode,
-          discountAmount: appliedDiscount,
-          multiHourDiscount,
-          qrToken: existing.qr_token,
-        }).catch(err => console.error('[EDIT BOOKING WHATSAPP ERROR]', err.message));
+        if (wantsSlotChange) {
+          const oldDateStr = typeof existing.old_date === 'string'
+            ? existing.old_date.substring(0, 10)
+            : new Date(existing.old_date).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+          const previousSlotLabel = `${oldDateStr} (${formatTime12h(existing.old_start_time)} - ${formatTime12h(existing.old_end_time)})`;
+          const newSlotLabel = `${slotDateStr} (${formatTime12h(targetSlot.start_time)} - ${formatTime12h(targetSlot.end_time)})`;
+
+          whatsappService.sendBookingRescheduledNotice({
+            phone: phone10,
+            bookingId: id,
+            customerName: existing.customer_name,
+            facilityName: targetSlot.turf_name,
+            previousSlotLabel,
+            newSlotLabel,
+            remainingAmount: newRemaining,
+          }).catch(err => console.error('[TRANSFER BOOKING WHATSAPP ERROR]', err.message));
+        } else {
+          const slotTimeLabel = `${formatTime12h(targetSlot.start_time)} – ${formatTime12h(targetSlot.end_time)}`;
+          whatsappService.sendBookingConfirmationTicket({
+            phone: phone10,
+            bookingId: id,
+            customerName: existing.customer_name,
+            turfName: targetSlot.turf_name,
+            date: slotDateStr,
+            slots: [slotTimeLabel],
+            totalAmount: finalTotal,
+            paidAmount: paidAmountNum,
+            remainingAmount: newRemaining,
+            paymentMethod: existing.payment_mode || (newRemaining > 0 ? 'pay_at_turf' : 'upi_qr'),
+            couponCode: appliedCouponCode,
+            discountAmount: appliedDiscount,
+            multiHourDiscount,
+            qrToken: existing.qr_token,
+          }).catch(err => console.error('[EDIT BOOKING WHATSAPP ERROR]', err.message));
+        }
       }
     }
 

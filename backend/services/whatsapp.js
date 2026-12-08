@@ -227,6 +227,7 @@ async function sendInteractiveList({ to, bodyText, buttonTitle = 'View Options',
 const TEMPLATE_PURPOSE_MAP = {
   turf_booking_confirmed: 'Booking Confirmation',
   turf_booking_pay_at_turf: 'Pay-at-Turf Confirmation',
+  turf_booking_rescheduled: 'Booking Rescheduled',
   turf_booking_cancelled: 'Booking Cancellation',
   booking_received: 'Booking Pending Receipt',
   match_feedback: 'Post-Match Feedback',
@@ -905,6 +906,59 @@ async function sendAdminDailyBookingSummary({
   });
 }
 
+/**
+ * Sends a Booking Rescheduled / Slot Transferred notification via the approved
+ * `turf_booking_rescheduled` Meta utility template, falling back to plain text if needed.
+ */
+async function sendBookingRescheduledNotice({
+  phone,
+  bookingId,
+  customerName,
+  facilityName,
+  previousSlotLabel,
+  newSlotLabel,
+  remainingAmount = 0,
+}) {
+  const cleanBookingCode = bookingId ? String(bookingId).slice(0, 8).toUpperCase() : 'BOOKING';
+  const tplName = process.env.WHATSAPP_RESCHEDULE_TEMPLATE || 'turf_booking_rescheduled';
+  const dueStr = String(Math.max(0, Math.round(Number(remainingAmount) || 0)));
+
+  const tplRes = await sendWhatsAppMessage({
+    phone,
+    template_name: tplName,
+    recipientName: customerName || 'Player',
+    purpose: 'Booking Rescheduled',
+    params: [
+      customerName || 'Player',
+      cleanBookingCode,
+      facilityName || 'Sports Turf',
+      previousSlotLabel,
+      newSlotLabel,
+      dueStr,
+    ],
+    languageCode: 'en',
+  });
+
+  if (tplRes && tplRes.success) {
+    return tplRes;
+  }
+
+  const fallbackText =
+`Namaskar *${customerName || 'Player'}*! Your booking *#${cleanBookingCode}* at Shri Trimurti Fitness Club has been rescheduled.
+
+🏟️ *Facility:* ${facilityName || 'Sports Turf'}
+🔄 *Previous Slot:* ${previousSlotLabel}
+✅ *New Slot:* ${newSlotLabel}
+💰 *Balance Due:* ₹${dueStr}
+
+Please arrive 15 minutes before your new slot. Your existing QR Entry Pass remains valid!`;
+
+  return sendTextMessage({
+    to: phone,
+    text: fallbackText,
+  });
+}
+
 module.exports = {
   normalizePhone,
   getTemplatePurpose,
@@ -917,6 +971,7 @@ module.exports = {
   sendBookingSubmittedReceipt,
   sendBookingConfirmationTicket,
   sendBookingCancellationNotice,
+  sendBookingRescheduledNotice,
   sendAdminDailyBookingSummary,
   sendAuthOtpMessage,
   sendMissedCallNotification,

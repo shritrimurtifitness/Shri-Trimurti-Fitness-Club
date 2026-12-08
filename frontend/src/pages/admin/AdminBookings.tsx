@@ -773,7 +773,7 @@ export default function AdminBookings() {
                         variant="ghost"
                         className="h-8 w-8 p-0 text-sky-400 hover:text-sky-300 hover:bg-sky-500/10"
                         onClick={() => openEditModal(b)}
-                        title="Edit Slot or Add Coupon"
+                        title="Transfer / Edit Slot or Add Discount"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
@@ -1254,7 +1254,7 @@ export default function AdminBookings() {
               <div className="shrink-0 px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4 border-b border-border/60">
                 <h3 className="font-heading font-semibold text-lg text-foreground flex items-center gap-2">
                   <Pencil className="w-4 h-4 text-primary" />
-                  Edit Booking #{String(editTarget.id).slice(0, 8).toUpperCase()}
+                  Transfer / Edit Booking #{String(editTarget.id).slice(0, 8).toUpperCase()}
                 </h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {editTarget.customerName} • {editTarget.phone}
@@ -1335,7 +1335,17 @@ export default function AdminBookings() {
                     <label className="text-sm text-muted-foreground block mb-1">Available Slot</label>
                     <select
                       value={editSelectedSlotId}
-                      onChange={(e) => { setEditSelectedSlotId(e.target.value); setEditAppliedCoupon(null); }}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setEditSelectedSlotId(val);
+                        setEditAppliedCoupon(null);
+                        const origId = editTarget.rawStartTime && editTarget.rawEndTime
+                          ? `custom_${editTarget.rawStartTime}_${editTarget.rawEndTime}`
+                          : "";
+                        if (val && (editFacility !== editTarget.facility || editDate !== editTarget.date || val !== origId)) {
+                          setEditNotifyWhatsApp(true);
+                        }
+                      }}
                       className="w-full border border-border bg-background rounded-md h-10 px-3 text-sm"
                     >
                       <option value="">Keep current ({editTarget.date} • {editTarget.startTime} - {editTarget.endTime})</option>
@@ -1346,6 +1356,17 @@ export default function AdminBookings() {
                         </option>
                       ))}
                     </select>
+                    {chosenSlot && (editFacility !== editTarget.facility || editDate !== editTarget.date || chosenSlot.id !== (editTarget.rawStartTime && editTarget.rawEndTime ? `custom_${editTarget.rawStartTime}_${editTarget.rawEndTime}` : "")) && (
+                      <div className="mt-2 p-2.5 rounded-lg bg-sky-500/10 border border-sky-500/25 text-[11px] space-y-0.5">
+                        <p className="font-bold text-sky-400">Slot Transfer Preview:</p>
+                        <p className="text-muted-foreground">
+                          From: <span className="line-through">{editTarget.date} ({editTarget.startTime} – {editTarget.endTime})</span>
+                        </p>
+                        <p className="text-emerald-400 font-semibold">
+                          To: {editDate} ({formatTime12Hour(chosenSlot.start_time)} – {formatTime12Hour(chosenSlot.end_time)})
+                        </p>
+                      </div>
+                    )}
                   </div>
 
                   {editTarget.couponCode ? (
@@ -1407,7 +1428,7 @@ export default function AdminBookings() {
                       onChange={(e) => setEditNotifyWhatsApp(e.target.checked)}
                       className="rounded border-border"
                     />
-                    <span>Send updated confirmation pass on WhatsApp</span>
+                    <span>Notify customer via WhatsApp (Rescheduled / Updated Template)</span>
                   </label>
                 </div>
 
