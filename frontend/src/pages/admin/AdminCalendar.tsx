@@ -67,6 +67,60 @@ function timeToMinutes(time: string): number {
   return h * 60 + m;
 }
 
+interface PositionedBooking {
+  booking: CalendarBooking;
+  startMin: number;
+  endMin: number;
+  col: number;
+  totalCols: number;
+}
+
+/**
+ * Assigns side-by-side columns for overlapping bookings on the same day
+ * so multi-hour and half-hour blocks render proportionally without overlapping.
+ */
+function layoutDayBookings(dayBookings: CalendarBooking[]): PositionedBooking[] {
+  const sorted = [...dayBookings]
+    .map((b) => {
+      const startMin = timeToMinutes(b.start_time);
+      const rawEnd = timeToMinutes(b.end_time);
+      const endMin = rawEnd > startMin ? rawEnd : startMin + 60;
+      return { booking: b, startMin, endMin };
+    })
+    .sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
+
+  const clusters: Array<Array<{ booking: CalendarBooking; startMin: number; endMin: number; col: number }>> = [];
+  let currentCluster: Array<{ booking: CalendarBooking; startMin: number; endMin: number; col: number }> = [];
+  let clusterEnd = -1;
+
+  for (const item of sorted) {
+    if (currentCluster.length > 0 && item.startMin >= clusterEnd) {
+      clusters.push(currentCluster);
+      currentCluster = [];
+      clusterEnd = -1;
+    }
+
+    const usedCols = new Set(
+      currentCluster.filter((c) => c.endMin > item.startMin).map((c) => c.col)
+    );
+    let col = 0;
+    while (usedCols.has(col)) col++;
+
+    currentCluster.push({ ...item, col });
+    clusterEnd = Math.max(clusterEnd, item.endMin);
+  }
+  if (currentCluster.length > 0) clusters.push(currentCluster);
+
+  const result: PositionedBooking[] = [];
+  for (const cluster of clusters) {
+    const totalCols = Math.max(...cluster.map((c) => c.col)) + 1;
+    for (const item of cluster) {
+      result.push({ ...item, totalCols });
+    }
+  }
+  return result;
+}
+
 function formatTime12(time: string): string {
   const [h, m] = time.substring(0, 5).split(":").map(Number);
   const suffix = h >= 12 ? "PM" : "AM";
@@ -162,10 +216,15 @@ export default function AdminCalendar() {
     return (
       <button
         onClick={(e) => { e.stopPropagation(); setSelectedBooking(booking); }}
-        className={`w-full text-left rounded-lg border px-2 py-1 transition-all hover:scale-[1.02] hover:shadow-md cursor-pointer ${colors.bg} ${colors.border}`}
+        className={`w-full h-full text-left rounded-lg border px-2 py-1 transition-all hover:brightness-110 hover:shadow-md cursor-pointer overflow-hidden flex flex-col justify-start ${colors.bg} ${colors.border}`}
       >
         {compact ? (
-          <p className={`text-[10px] font-semibold truncate ${colors.text}`}>{booking.customer_name}</p>
+          <>
+            <p className={`text-[10px] font-bold truncate leading-tight ${colors.text}`}>{booking.customer_name}</p>
+            <p className="text-[9px] text-foreground/60 dark:text-muted-foreground truncate leading-tight">
+              {formatTime12(booking.start_time)} – {formatTime12(booking.end_time)}
+            </p>
+          </>
         ) : (
           <>
             <p className={`text-xs font-bold truncate ${colors.text}`}>{booking.customer_name}</p>
@@ -181,35 +240,59 @@ export default function AdminCalendar() {
 
   // ===== DAY VIEW =====
   const DayView = () => {
+    const HOUR_HEIGHT = 72;
+    const BASE_MIN = HOURS[0] * 60;
     const dayBookings = bookings.filter((b) => isSameDay(parseISO(b.date), currentDate));
+    const positioned = layoutDayBookings(dayBookings);
+
     return (
       <div className="relative overflow-auto rounded-xl border border-border bg-card" style={{ maxHeight: "calc(100vh - 260px)" }}>
-        {HOURS.map((hour) => {
-          const hourBookings = dayBookings.filter((b) => {
-            const startH = parseInt(b.start_time);
-            return startH === hour;
-          });
-          return (
-            <div key={hour} className="flex border-b border-border/50 min-h-[72px]">
-              <div className="w-20 shrink-0 py-3 px-3 text-xs font-mono text-muted-foreground border-r border-border/50 bg-muted/20">
+        <div className="flex">
+          {/* Hour Labels */}
+          <div className="w-20 shrink-0 border-r border-border/50 bg-muted/20">
+            {HOURS.map((hour) => (
+              <div key={hour} style={{ height: `${HOUR_HEIGHT}px` }} className="py-3 px-3 text-xs font-mono text-muted-foreground border-b border-border/50">
                 {hour > 12 ? hour - 12 : hour} {hour >= 12 ? "PM" : "AM"}
               </div>
-              <div className="flex-1 p-1.5 flex flex-wrap gap-1">
-                {hourBookings.map((b) => (
-                  <div key={b.id} className="flex-1 min-w-[200px]">
-                    <BookingBlock booking={b} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })}
+            ))}
+          </div>
+
+          {/* Proportional Event Canvas */}
+          <div className="flex-1 relative" style={{ height: `${HOURS.length * HOUR_HEIGHT}px` }}>
+            {HOURS.map((hour) => (
+              <div key={hour} style={{ height: `${HOUR_HEIGHT}px` }} className="border-b border-border/50" />
+            ))}
+
+            {positioned.map(({ booking, startMin, endMin, col, totalCols }) => {
+              const topPx = Math.max(0, ((startMin - BASE_MIN) / 60) * HOUR_HEIGHT) + 2;
+              const heightPx = Math.max(28, ((endMin - startMin) / 60) * HOUR_HEIGHT - 4);
+              const leftPct = (col / totalCols) * 100;
+              const widthPct = (1 / totalCols) * 100;
+              return (
+                <div
+                  key={booking.id}
+                  style={{
+                    top: `${topPx}px`,
+                    height: `${heightPx}px`,
+                    left: `${leftPct}%`,
+                    width: `${widthPct}%`,
+                  }}
+                  className="absolute px-1.5 z-10"
+                >
+                  <BookingBlock booking={booking} />
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
     );
   };
 
   // ===== WEEK VIEW =====
   const WeekView = () => {
+    const HOUR_HEIGHT = 56;
+    const BASE_MIN = HOURS[0] * 60;
     const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 });
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
@@ -217,46 +300,75 @@ export default function AdminCalendar() {
       <div className="overflow-auto rounded-xl border border-border bg-card" style={{ maxHeight: "calc(100vh - 260px)" }}>
         <div className="min-w-[800px] lg:min-w-full">
           {/* Column Headers */}
-          <div className="flex sticky top-0 z-10 bg-card border-b border-border">
-          <div className="w-20 shrink-0 border-r border-border/50" />
-          {days.map((day) => (
-            <div
-              key={day.toISOString()}
-              onClick={() => { setCurrentDate(day); setView("day"); }}
-              className={`flex-1 text-center py-3 border-r border-border/30 cursor-pointer hover:bg-muted/30 transition-colors ${
-                isToday(day) ? "bg-primary/5" : ""
-              }`}
-            >
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {DAY_LABELS[getDay(day)]}
-              </p>
-              <p className={`text-lg font-bold ${isToday(day) ? "text-primary" : "text-foreground"}`}>
-                {format(day, "d")}
-              </p>
-            </div>
-          ))}
-        </div>
+          <div className="flex sticky top-0 z-20 bg-card border-b border-border">
+            <div className="w-20 shrink-0 border-r border-border/50" />
+            {days.map((day) => (
+              <div
+                key={day.toISOString()}
+                onClick={() => { setCurrentDate(day); setView("day"); }}
+                className={`flex-1 text-center py-3 border-r border-border/30 cursor-pointer hover:bg-muted/30 transition-colors ${
+                  isToday(day) ? "bg-primary/5" : ""
+                }`}
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {DAY_LABELS[getDay(day)]}
+                </p>
+                <p className={`text-lg font-bold ${isToday(day) ? "text-primary" : "text-foreground"}`}>
+                  {format(day, "d")}
+                </p>
+              </div>
+            ))}
+          </div>
 
-        {/* Hour Rows */}
-        {HOURS.map((hour) => (
-          <div key={hour} className="flex border-b border-border/30 min-h-[56px]">
-            <div className="w-20 shrink-0 py-2 px-3 text-[10px] font-mono text-muted-foreground border-r border-border/50 bg-muted/10">
-              {hour > 12 ? hour - 12 : hour} {hour >= 12 ? "PM" : "AM"}
+          {/* Proportional Time Grid */}
+          <div className="flex">
+            {/* Hour Labels */}
+            <div className="w-20 shrink-0 border-r border-border/50 bg-muted/10">
+              {HOURS.map((hour) => (
+                <div key={hour} style={{ height: `${HOUR_HEIGHT}px` }} className="py-2 px-3 text-[10px] font-mono text-muted-foreground border-b border-border/30">
+                  {hour > 12 ? hour - 12 : hour} {hour >= 12 ? "PM" : "AM"}
+                </div>
+              ))}
             </div>
+
+            {/* Day Columns */}
             {days.map((day) => {
-              const cellBookings = bookings.filter(
-                (b) => isSameDay(parseISO(b.date), day) && parseInt(b.start_time) === hour
-              );
+              const dayBookings = bookings.filter((b) => isSameDay(parseISO(b.date), day));
+              const positioned = layoutDayBookings(dayBookings);
               return (
-                <div key={day.toISOString()} className={`flex-1 p-0.5 border-r border-border/20 ${isToday(day) ? "bg-primary/5" : ""}`}>
-                  {cellBookings.map((b) => (
-                    <BookingBlock key={b.id} booking={b} compact />
+                <div
+                  key={day.toISOString()}
+                  style={{ height: `${HOURS.length * HOUR_HEIGHT}px` }}
+                  className={`flex-1 relative border-r border-border/20 ${isToday(day) ? "bg-primary/5" : ""}`}
+                >
+                  {HOURS.map((hour) => (
+                    <div key={hour} style={{ height: `${HOUR_HEIGHT}px` }} className="border-b border-border/30" />
                   ))}
+
+                  {positioned.map(({ booking, startMin, endMin, col, totalCols }) => {
+                    const topPx = Math.max(0, ((startMin - BASE_MIN) / 60) * HOUR_HEIGHT) + 1;
+                    const heightPx = Math.max(24, ((endMin - startMin) / 60) * HOUR_HEIGHT - 2);
+                    const leftPct = (col / totalCols) * 100;
+                    const widthPct = (1 / totalCols) * 100;
+                    return (
+                      <div
+                        key={booking.id}
+                        style={{
+                          top: `${topPx}px`,
+                          height: `${heightPx}px`,
+                          left: `${leftPct}%`,
+                          width: `${widthPct}%`,
+                        }}
+                        className="absolute px-0.5 z-10"
+                      >
+                        <BookingBlock booking={booking} compact />
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })}
           </div>
-        ))}
         </div>
       </div>
     );
