@@ -49,6 +49,7 @@ export default function QuickBookingSection() {
       return { closed: false, openSlots };
     },
     staleTime: 30_000,
+    retry: 0,
     enabled: Boolean(selectedSport),
   });
 
@@ -121,7 +122,7 @@ export default function QuickBookingSection() {
                       )}
                     >
                       {d.label}{" "}
-                      <span className="text-[11px] text-muted-foreground font-normal hidden sm:inline">
+                      <span suppressHydrationWarning className="text-[11px] text-muted-foreground font-normal hidden sm:inline">
                         {d.sub}
                       </span>
                     </button>

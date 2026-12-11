@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { MessageCircle, ArrowUp } from "lucide-react";
 import { useContactSettings } from "@/hooks/useArenaData";
+import { trackEvent } from "@/lib/analytics";
 
 export default function WhatsAppFloat() {
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -16,7 +17,7 @@ export default function WhatsAppFloat() {
 
   const cleanPhone = (settings?.phone || "919595153006").replace(/[^0-9]/g, "") || "919595153006";
   const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-    "Hi Shri Trimurti Fitness Club, I would like to inquire about booking a turf slot.",
+    "Hi Shri Trimurti Sports Arena, I would like to inquire about turf booking in Koparde.",
   )}`;
 
   return (
@@ -36,8 +37,9 @@ export default function WhatsAppFloat() {
         href={whatsappUrl}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={() => trackEvent("click_whatsapp", { placement: "floating_button" })}
         aria-label="Chat with Arena on WhatsApp"
-        className="pointer-events-auto flex h-11 w-11 sm:w-auto sm:px-4 items-center justify-center gap-2 rounded-full bg-[#1F9E4E] text-white shadow-elevated transition-colors hover:bg-[#1A8842] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="pointer-events-auto flex h-11 w-11 sm:w-auto sm:px-4 items-center justify-center gap-2 rounded-full bg-[#1A733B] text-white shadow-elevated transition-colors hover:bg-[#155E30] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <MessageCircle className="h-5 w-5 shrink-0" />
         <span className="hidden sm:inline text-sm font-semibold">WhatsApp</span>

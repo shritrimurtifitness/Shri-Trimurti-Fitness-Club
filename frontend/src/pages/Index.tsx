@@ -15,6 +15,8 @@ import ContactSection from "@/components/landing/ContactSection";
 import FinalCTASection from "@/components/landing/FinalCTASection";
 import FooterSection from "@/components/landing/FooterSection";
 import WhatsAppFloat from "@/components/WhatsAppFloat";
+import SeoHead from "@/components/SeoHead";
+import { STATIC_ROUTE_SEO } from "@/lib/seo";
 
 const Index = () => {
   const location = useLocation();
@@ -36,6 +38,7 @@ const Index = () => {
 
   return (
     <div className="min-h-screen bg-background overflow-x-hidden relative">
+      <SeoHead {...STATIC_ROUTE_SEO.home} />
       <Navbar />
       <main>
         <HeroSection />

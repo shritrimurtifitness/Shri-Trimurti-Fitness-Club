@@ -11,7 +11,7 @@ import {
   formatHourNumber,
   type ArenaFacility,
 } from "@/hooks/useArenaData";
-import arenaKopardeWide from "@/assets/arena-koparde-wide.jpg";
+import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 
 const sportCopyMap: Record<string, { tagline: string; fallbackDesc: string; formatHint: string }> = {
@@ -97,10 +97,10 @@ export default function FacilitiesSection() {
   const activeCopy = getSportCopy(activeFacility);
   const photoUrl = activeFacility.image_url
     ? optimizeCloudinaryUrl(activeFacility.image_url, 1400, { aspectRatio: "16:10", gravity: "auto" })
-    : arenaKopardeWide;
+    : "/media/arena-koparde-wide-960.webp";
   const photoSrcSet = activeFacility.image_url
     ? getCloudinarySrcSet(activeFacility.image_url, [640, 1024, 1400], { aspectRatio: "16:10", gravity: "auto" })
-    : undefined;
+    : "/media/arena-koparde-wide-640.webp 640w, /media/arena-koparde-wide-960.webp 960w, /media/arena-koparde-wide-1440.webp 1440w";
 
   const hoursLabel =
     activeFacility.opening_hour != null && activeFacility.closing_hour != null
@@ -113,7 +113,7 @@ export default function FacilitiesSection() {
         {/* Left-Aligned Editorial Header */}
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-8 lg:mb-12">
           <div className="max-w-2xl">
-            <p className="text-overline uppercase tracking-[0.1em] text-primary font-semibold mb-2">
+            <p className="text-overline uppercase tracking-[0.1em] text-brand-ink font-semibold mb-2">
               Sports &amp; Playing Surfaces
             </p>
             <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
@@ -138,7 +138,14 @@ export default function FacilitiesSection() {
                 <button
                   key={fac.id}
                   type="button"
-                  onClick={() => setSelectedId(fac.id)}
+                  onClick={() => {
+                    setSelectedId(fac.id);
+                    trackEvent("view_sport", {
+                      sport_type: fac.facility_type,
+                      facility_name: fac.name,
+                      placement: "landing_facilities",
+                    });
+                  }}
                   aria-pressed={isSelected}
                   className={cn(
                     "w-full text-left py-4 sm:py-5 px-3 sm:px-4 transition-colors flex flex-col gap-1.5 border-l-2",
@@ -180,6 +187,8 @@ export default function FacilitiesSection() {
                 src={photoUrl}
                 srcSet={photoSrcSet}
                 sizes="(max-width: 1023px) 100vw, 58vw"
+                width={800}
+                height={500}
                 alt={`${activeFacility.name} playing turf at Shri Trimurti Sports Arena in Koparde`}
                 loading="lazy"
                 decoding="async"
@@ -263,10 +272,11 @@ export default function FacilitiesSection() {
                 <Button asChild variant="outline" size="lg">
                   <a
                     href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-                      `Hi Shri Trimurti Fitness Club, I want to inquire about ${activeFacility.name} slots.`,
+                      `Hi Shri Trimurti Sports Arena, I want to inquire about ${activeFacility.name} slots.`,
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackEvent("click_whatsapp", { placement: "facilities_section" })}
                   >
                     Ask on WhatsApp
                   </a>

@@ -3,9 +3,24 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, Mail, Phone, MapPin } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import FooterSection from "@/components/landing/FooterSection";
+import SeoHead from "@/components/SeoHead";
+import { Button } from "@/components/ui/button";
+import {
+  getStoredAnalyticsConsent,
+  isAnalyticsConfigured,
+  isPrivacySignalActive,
+  setAnalyticsConsent,
+  type AnalyticsConsentState,
+} from "@/lib/analytics";
+import { STATIC_ROUTE_SEO } from "@/lib/seo";
 import api from "@/lib/api";
 
 export default function PrivacyPolicy() {
+  const [consentState, setConsentState] = useState<AnalyticsConsentState>(() =>
+    getStoredAnalyticsConsent()
+  );
+  const analyticsAvailable = isAnalyticsConfigured();
+  const dntActive = isPrivacySignalActive();
   const [contact, setContact] = useState({
     address: "Near Yashwant Bank, Kuditre Factory, Koparde",
     phone: "+91 9595153006",
@@ -23,6 +38,7 @@ export default function PrivacyPolicy() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
+      <SeoHead {...STATIC_ROUTE_SEO.privacy} />
       <Navbar />
 
       <main className="flex-1 pt-24 pb-16 px-4 sm:px-6 lg:px-8">
@@ -53,7 +69,7 @@ export default function PrivacyPolicy() {
                 1. Introduction
               </h2>
               <p>
-                SHRI TRIMURTI FITNESS CLUB operates the turf slot booking platform at{" "}
+                Shri Trimurti Sports Arena operates the turf slot booking platform at{" "}
                 <a
                   href="https://shritrimurtifitnessclub.in"
                   className="text-primary font-medium hover:underline"
@@ -100,13 +116,57 @@ export default function PrivacyPolicy() {
 
             <section className="space-y-2.5">
               <h2 className="font-heading text-lg sm:text-xl font-bold text-foreground">
-                4. WhatsApp Cloud API &amp; Data Handling
+                4. WhatsApp Cloud API &amp; Privacy-Safe Analytics
               </h2>
               <p>
                 We use Meta&apos;s WhatsApp Cloud API strictly for transactional booking confirmations,
                 OTPs, and player support inquiries. We never sell, rent, or trade your personal data
                 with third parties.
               </p>
+              <p>
+                Where Google Analytics 4 is enabled for aggregated slot-booking funnel metrics, IP
+                anonymization is active, advertising personalization signals remain disabled, browser
+                Do Not Track / Global Privacy Control preferences are respected, and customer names,
+                phone numbers, email addresses, and UPI reference IDs are never transmitted.
+              </p>
+              {analyticsAvailable && !dntActive && (
+                <div className="rounded-lg border border-border bg-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs text-muted-foreground">
+                    Current analytics preference:{" "}
+                    <strong className="text-foreground">
+                      {consentState === "granted"
+                        ? "Allowed (aggregated metrics)"
+                        : consentState === "denied"
+                          ? "Essential Only"
+                          : "Not Set (defaults to Essential Only)"}
+                    </strong>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={consentState === "granted" ? "default" : "outline"}
+                      onClick={() => {
+                        setAnalyticsConsent("granted");
+                        setConsentState("granted");
+                      }}
+                    >
+                      Allow Analytics
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={consentState === "denied" ? "default" : "outline"}
+                      onClick={() => {
+                        setAnalyticsConsent("denied");
+                        setConsentState("denied");
+                      }}
+                    >
+                      Essential Only
+                    </Button>
+                  </div>
+                </div>
+              )}
             </section>
 
             <section

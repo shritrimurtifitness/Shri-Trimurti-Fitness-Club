@@ -7,6 +7,7 @@ import {
 import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useContactSettings } from "@/hooks/useArenaData";
+import { trackEvent } from "@/lib/analytics";
 
 const faqs = [
   {
@@ -51,7 +52,7 @@ export default function FAQSection() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
           {/* Left Intro & Direct Desk Help */}
           <div className="lg:col-span-4 space-y-4">
-            <p className="text-overline uppercase tracking-[0.1em] text-primary font-semibold">
+            <p className="text-overline uppercase tracking-[0.1em] text-brand-ink font-semibold">
               Common Questions
             </p>
             <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
@@ -64,10 +65,11 @@ export default function FAQSection() {
               <Button asChild variant="outline" size="default" className="font-semibold">
                 <a
                   href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-                    "Hi Shri Trimurti Fitness Club, I have a question about booking.",
+                    "Hi Shri Trimurti Sports Arena, I have a question about booking.",
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => trackEvent("click_whatsapp", { placement: "faq_section" })}
                 >
                   <MessageCircle className="h-4 w-4 text-primary" />
                   Ask on WhatsApp

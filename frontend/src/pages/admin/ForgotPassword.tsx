@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import AuthSplitShell from "@/components/auth/AuthSplitShell";
+import SeoHead from "@/components/SeoHead";
+import { STATIC_ROUTE_SEO } from "@/lib/seo";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -37,7 +39,9 @@ export default function ForgotPassword() {
   };
 
   return (
-    <AuthSplitShell
+    <>
+      <SeoHead {...STATIC_ROUTE_SEO.forgotPassword} />
+      <AuthSplitShell
       title={submitted ? "Check Your Inbox" : "Reset Password"}
       subtitle={
         submitted
@@ -115,5 +119,6 @@ export default function ForgotPassword() {
         )}
       </div>
     </AuthSplitShell>
+    </>
   );
 }

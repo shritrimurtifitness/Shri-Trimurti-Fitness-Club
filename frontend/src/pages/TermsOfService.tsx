@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, MapPin, Phone, Mail } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import FooterSection from "@/components/landing/FooterSection";
+import SeoHead from "@/components/SeoHead";
+import { STATIC_ROUTE_SEO } from "@/lib/seo";
 import api from "@/lib/api";
 
 export default function TermsOfService() {
@@ -23,6 +25,7 @@ export default function TermsOfService() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
+      <SeoHead {...STATIC_ROUTE_SEO.terms} />
       <Navbar />
 
       <main className="flex-1 pt-24 pb-16 px-4 sm:px-6 lg:px-8">
@@ -53,7 +56,7 @@ export default function TermsOfService() {
                 1. Acceptance of Terms
               </h2>
               <p>
-                By reserving turf slots or tournament entries at SHRI TRIMURTI FITNESS CLUB via
+                By reserving turf slots or tournament entries at Shri Trimurti Sports Arena via
                 our website or WhatsApp service, you agree to follow these Terms of Service and on-site
                 arena guidelines.
               </p>

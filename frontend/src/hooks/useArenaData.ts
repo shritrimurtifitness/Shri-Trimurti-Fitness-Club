@@ -1,6 +1,5 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import api from "@/lib/api";
-import { useSocket } from "@/hooks/useSocket";
 
 export interface ContactSettings {
   address?: string;
@@ -102,30 +101,19 @@ export function deriveArenaHours(facilities: ArenaFacility[], settings?: Contact
 }
 
 export function useContactSettings() {
-  const queryClient = useQueryClient();
-
-  useSocket("settings_updated", () => {
-    queryClient.invalidateQueries({ queryKey: ["contact-settings"] });
-  });
-
   return useQuery<ContactSettings>({
     queryKey: ["contact-settings"],
     queryFn: async () => {
       const res = await api.get("/settings/contact");
       return res.data || {};
     },
-    staleTime: 60_000,
-    retry: 1,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: 0,
   });
 }
 
 export function useFacilities() {
-  const queryClient = useQueryClient();
-
-  useSocket("facility_updated", () => {
-    queryClient.invalidateQueries({ queryKey: ["facilities"] });
-  });
-
   return useQuery<ArenaFacility[]>({
     queryKey: ["facilities"],
     queryFn: async () => {
@@ -133,7 +121,8 @@ export function useFacilities() {
       const list = Array.isArray(res.data) ? res.data : [];
       return list.filter((f) => f.is_active !== false);
     },
-    staleTime: 60_000,
-    retry: 1,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: 0,
   });
 }

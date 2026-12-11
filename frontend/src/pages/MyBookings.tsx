@@ -26,12 +26,13 @@ import { useContactSettings, optimizeCloudinaryUrl } from "@/hooks/useArenaData"
 import { ARENA_DEFAULT_MAP_URL } from "@/lib/whatsapp";
 import Navbar from "@/components/Navbar";
 import FooterSection from "@/components/landing/FooterSection";
+import SeoHead from "@/components/SeoHead";
+import { STATIC_ROUTE_SEO } from "@/lib/seo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import arenaKopardePitch from "@/assets/arena-koparde-pitch.jpg";
 
 export default function MyBookings() {
   const { data: contact } = useContactSettings();
@@ -175,7 +176,7 @@ export default function MyBookings() {
     const shortId = String(booking.id || "").slice(0, 8).toUpperCase();
     const imgSrc =
       optimizeCloudinaryUrl(booking.facility_image, 600, { aspectRatio: "4:3", gravity: "auto" }) ||
-      arenaKopardePitch;
+      "/media/arena-koparde-pitch-480.webp";
 
     const supportWaUrl = `https://wa.me/${cleanWaPhone}?text=${encodeURIComponent(
       `Hi Shri Trimurti Sports Arena, I need assistance with Booking #${shortId} (${booking.facility_name}, ${format(
@@ -282,6 +283,7 @@ export default function MyBookings() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col overflow-x-hidden">
+      <SeoHead {...STATIC_ROUTE_SEO.myBookings} />
       <Navbar />
 
       <main className="flex-1 pt-24 lg:pt-28 pb-16">

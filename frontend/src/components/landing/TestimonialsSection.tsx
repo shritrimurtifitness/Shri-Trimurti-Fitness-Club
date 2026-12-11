@@ -1,14 +1,11 @@
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Star, MessageSquare, CheckCircle2, ExternalLink } from "lucide-react";
+import { Star, MessageSquare, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { toast } from "sonner";
 import { useContactSettings } from "@/hooks/useArenaData";
 import api from "@/lib/api";
+
+const WriteReviewModal = lazy(() => import("./WriteReviewModal"));
 
 interface Testimonial {
   id: string;
@@ -22,13 +19,6 @@ interface Testimonial {
 export default function TestimonialsSection() {
   const { data: settings } = useContactSettings();
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
-
-  const [name, setName] = useState("");
-  const [role, setRole] = useState("");
-  const [text, setText] = useState("");
-  const [rating, setRating] = useState(5);
 
   const { data: testimonials = [], isLoading } = useQuery<Testimonial[]>({
     queryKey: ["testimonials"],
@@ -37,34 +27,8 @@ export default function TestimonialsSection() {
       return Array.isArray(res.data) ? res.data : [];
     },
     staleTime: 60_000,
-    retry: 1,
+    retry: 0,
   });
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !text.trim()) {
-      toast.error("Please enter your name and review");
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      await api.post("/testimonials", { name, role: role || "Player", text, rating });
-      setIsSuccess(true);
-      setTimeout(() => {
-        setIsModalOpen(false);
-        setIsSuccess(false);
-        setName("");
-        setRole("");
-        setText("");
-        setRating(5);
-      }, 2400);
-    } catch {
-      toast.error("Failed to submit review. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   // Render strictly when genuine reviews exist or admin enabled the section
   if (isLoading || (!settings?.show_testimonials && testimonials.length === 0)) {
@@ -80,7 +44,7 @@ export default function TestimonialsSection() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-8 lg:mb-10">
           <div>
-            <p className="text-overline uppercase tracking-[0.1em] text-primary font-semibold mb-2">
+            <p className="text-overline uppercase tracking-[0.1em] text-brand-ink font-semibold mb-2">
               Player Reviews
             </p>
             <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
@@ -153,103 +117,16 @@ export default function TestimonialsSection() {
         )}
       </div>
 
-      {/* Review Submission Modal */}
-      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-        <DialogContent className="sm:max-w-[460px]">
-          {isSuccess ? (
-            <div className="py-8 flex flex-col items-center text-center space-y-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success/15 text-success">
-                <CheckCircle2 className="h-6 w-6" />
-              </div>
-              <h3 className="font-heading text-xl font-bold text-foreground">Review Received</h3>
-              <p className="text-sm text-muted-foreground">
-                Thank you for sharing feedback on Shri Trimurti Fitness Club.
-              </p>
-              <Button asChild size="sm" variant="outline" className="mt-2">
-                <a
-                  href={settings?.google_review_url || "https://g.page/r/CYbF2I4niX2FEBM/review"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <Star className="h-3.5 w-3.5 text-gold fill-gold" /> Rate on Google Maps
-                </a>
-              </Button>
-            </div>
-          ) : (
-            <>
-              <DialogHeader>
-                <DialogTitle>Share Your Arena Experience</DialogTitle>
-              </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-                <div className="flex justify-center gap-1.5">
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => setRating(s)}
-                      aria-label={`Rate ${s} stars`}
-                      className="p-1.5 rounded-md hover:bg-accent transition-colors"
-                    >
-                      <Star
-                        className={`h-6 w-6 ${
-                          s <= rating ? "text-gold fill-gold" : "text-muted-foreground/30"
-                        }`}
-                      />
-                    </button>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="review-name">Your Name *</Label>
-                    <Input
-                      id="review-name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Rohan Deshmukh"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="review-sport">Sport Played</Label>
-                    <Input
-                      id="review-sport"
-                      value={role}
-                      onChange={(e) => setRole(e.target.value)}
-                      placeholder="e.g. Cricket"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="review-text">Your Review *</Label>
-                  <Textarea
-                    id="review-text"
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    placeholder="How was the turf surface, floodlighting, and booking experience?"
-                    required
-                  />
-                </div>
-
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsModalOpen(false)}
-                    disabled={isSubmitting}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={isSubmitting}>
-                    {isSubmitting ? "Submitting…" : "Submit Review"}
-                  </Button>
-                </DialogFooter>
-              </form>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* Lazy Review Submission Modal (loaded only when user opens it) */}
+      {isModalOpen && (
+        <Suspense fallback={null}>
+          <WriteReviewModal
+            open={isModalOpen}
+            onOpenChange={setIsModalOpen}
+            googleReviewUrl={settings?.google_review_url}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

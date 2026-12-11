@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { addDays, format, isAfter, parse, startOfDay } from "date-fns";
 import {
@@ -11,18 +11,22 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import { trackBookingConfirmedOnce, trackEvent } from "@/lib/analytics";
 import { cn, formatTime12Hour } from "@/lib/utils";
 import { useSocket } from "@/hooks/useSocket";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
 import FooterSection from "@/components/landing/FooterSection";
+import SeoHead from "@/components/SeoHead";
+import { STATIC_ROUTE_SEO } from "@/lib/seo";
 import SportSelector from "@/components/booking/SportSelector";
 import HorizontalDateSelector from "@/components/booking/HorizontalDateSelector";
 import SlotGrid from "@/components/booking/SlotGrid";
 import BookingSummaryPanel from "@/components/booking/BookingSummaryPanel";
-import PlayerDetailsStep from "@/components/booking/PlayerDetailsStep";
-import PaymentStep from "@/components/booking/PaymentStep";
-import BookingConfirmationStep from "@/components/booking/BookingConfirmationStep";
+
+const PlayerDetailsStep = lazy(() => import("@/components/booking/PlayerDetailsStep"));
+const PaymentStep = lazy(() => import("@/components/booking/PaymentStep"));
+const BookingConfirmationStep = lazy(() => import("@/components/booking/BookingConfirmationStep"));
 import {
   BookingBlock,
   BookingStage,
@@ -546,6 +550,22 @@ export default function BookingPage() {
     setConflictError(null);
   };
 
+  const lastTrackedSportRef = useRef<string>("");
+
+  useEffect(() => {
+    if (!facility || stage !== "schedule" || lastTrackedSportRef.current === facility) {
+      return;
+    }
+    const matched = allFacilities.find((f) => f.facility_type === facility);
+    if (!matched && allFacilities.length === 0) return;
+    lastTrackedSportRef.current = facility;
+    trackEvent("view_sport", {
+      sport_type: facility,
+      facility_name: matched?.name || facility,
+      placement: "booking_page",
+    });
+  }, [facility, stage, allFacilities]);
+
   const handleSelectFacility = (facilityType: string) => {
     if (facilityType === facility) return;
     setFacility(facilityType);
@@ -561,6 +581,10 @@ export default function BookingPage() {
     setSelectedSlot(null);
     setSlotNotice(null);
     clearSelectionDiscounts();
+    trackEvent("select_booking_date", {
+      booking_date: format(date, "yyyy-MM-dd"),
+      sport_type: facility || undefined,
+    });
   };
 
   const handleChangeStartInterval = (val: "00" | "30") => {
@@ -584,6 +608,14 @@ export default function BookingPage() {
     setSelectedSlotGroup(group);
     setSelectedSlot(group.availableSlots[0]);
     clearSelectionDiscounts();
+    trackEvent("select_time_slot", {
+      sport_type: facility,
+      booking_date: selectedDate ? format(selectedDate, "yyyy-MM-dd") : undefined,
+      slot_start_time: group.startTime,
+      duration_mins: durationMins,
+      value: group.price,
+      currency: "INR",
+    });
   };
 
   const handlePickNextOpenDate = () => {
@@ -692,6 +724,14 @@ export default function BookingPage() {
       toast.error("Please select an available time slot first.");
       return;
     }
+    trackEvent("begin_checkout", {
+      sport_type: facility,
+      booking_date: selectedDate ? format(selectedDate, "yyyy-MM-dd") : undefined,
+      slot_start_time: selectedSlotGroup.startTime,
+      duration_mins: durationMins,
+      value: selectedSlotGroup.price,
+      currency: "INR",
+    });
     setStage("details");
   };
 
@@ -817,6 +857,17 @@ export default function BookingPage() {
     setIsSubmitting(true);
     setConflictError(null);
 
+    const formattedBookingDate = selectedDate ? format(selectedDate, "yyyy-MM-dd") : undefined;
+    trackEvent("payment_reference_submitted", {
+      sport_type: facility,
+      booking_date: formattedBookingDate,
+      duration_mins: durationMins,
+      value: finalPayable,
+      currency: "INR",
+      has_coupon: Boolean(appliedCoupon),
+      coins_used: Boolean(redeemCoins && coinsDiscount > 0),
+    });
+
     try {
       const bookingPayload = selectedSlot.customRange
         ? {
@@ -858,7 +909,24 @@ export default function BookingPage() {
           status: isApproved ? "confirmed" : "pending_verification",
         });
 
+        trackEvent("booking_request_submitted", {
+          sport_type: facility,
+          booking_date: formattedBookingDate,
+          duration_mins: durationMins,
+          value: finalPayable,
+          currency: "INR",
+          booking_status: isApproved ? "confirmed" : "pending_verification",
+        });
+
         if (isApproved) {
+          trackBookingConfirmedOnce({
+            bookingId: booked?.id,
+            status: "confirmed",
+            sportType: facility,
+            bookingDate: formattedBookingDate,
+            durationMins,
+            value: finalPayable,
+          });
           toast.success("Payment verified via Bank SMS. Your slot is confirmed.");
         } else {
           toast.info("Booking submitted. Verification is underway.");
@@ -899,6 +967,14 @@ export default function BookingPage() {
           const updated = res.data.booking;
           if (updated.status === "confirmed" && confirmedBooking?.status !== "confirmed") {
             setConfirmedBooking((prev) => (prev ? { ...prev, ...updated, status: "confirmed" } : updated));
+            trackBookingConfirmedOnce({
+              bookingId: updated.id || bookingId,
+              status: updated.status,
+              sportType: facility,
+              bookingDate: selectedDate ? format(selectedDate, "yyyy-MM-dd") : undefined,
+              durationMins,
+              value: finalPayable,
+            });
             toast.success("Payment verified! Your QR Gate Entry Pass is unlocked.");
           } else if (
             updated.status === "rejected" ||
@@ -913,7 +989,7 @@ export default function BookingPage() {
         // silent fallback
       }
     },
-    [confirmedBooking?.status]
+    [confirmedBooking?.status, durationMins, facility, finalPayable, selectedDate]
   );
 
   const isTerminalBookingState =
@@ -950,8 +1026,14 @@ export default function BookingPage() {
 
   const activeStageIdx = STAGE_STEPS.findIndex((s) => s.id === stage);
 
+  const isTransactionalStage = stage === "payment" || stage === "confirmation";
+
   return (
     <div className="min-h-screen bg-background flex flex-col overflow-x-hidden">
+      <SeoHead
+        {...STATIC_ROUTE_SEO.book}
+        robots={isTransactionalStage ? "noindex, nofollow" : STATIC_ROUTE_SEO.book.robots}
+      />
       <Navbar />
 
       <main
@@ -1066,21 +1148,23 @@ export default function BookingPage() {
 
               {/* Main Stage Layout */}
               {stage === "confirmation" ? (
-                <BookingConfirmationStep
-                  confirmedBooking={confirmedBooking}
-                  facilityName={facilityName}
-                  selectedDate={selectedDate}
-                  selectedSlotGroup={selectedSlotGroup}
-                  finalPayable={finalPayable}
-                  name={name}
-                  phone={phone}
-                  email={email}
-                  utrNumber={utrNumber}
-                  contactPhone={contactPhone}
-                  arenaAddress={arenaAddress}
-                  googleMapsUrl={googleMapsUrl}
-                  onReset={handleReset}
-                />
+                <Suspense fallback={<div className="min-h-[360px] rounded-xl border border-border bg-card p-6 text-xs text-muted-foreground">Loading gate pass…</div>}>
+                  <BookingConfirmationStep
+                    confirmedBooking={confirmedBooking}
+                    facilityName={facilityName}
+                    selectedDate={selectedDate}
+                    selectedSlotGroup={selectedSlotGroup}
+                    finalPayable={finalPayable}
+                    name={name}
+                    phone={phone}
+                    email={email}
+                    utrNumber={utrNumber}
+                    contactPhone={contactPhone}
+                    arenaAddress={arenaAddress}
+                    googleMapsUrl={googleMapsUrl}
+                    onReset={handleReset}
+                  />
+                </Suspense>
               ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                   {/* Left Workflow Column */}
@@ -1142,86 +1226,90 @@ export default function BookingPage() {
                     )}
 
                     {stage === "details" && (
-                      <PlayerDetailsStep
-                        name={name}
-                        phone={phone}
-                        email={email}
-                        otp={otp}
-                        otpSent={otpSent}
-                        isOtpVerified={isOtpVerified}
-                        verificationChannel={verificationChannel}
-                        verifiedChannel={verifiedChannel}
-                        waLink={waLink}
-                        otpSending={otpSending}
-                        otpVerifying={otpVerifying}
-                        onChangeName={setName}
-                        onChangePhone={(raw) => {
-                          const val = raw.replace(/\D/g, "").substring(0, 10);
-                          setPhone(val);
-                          if (verificationChannel === "whatsapp") {
+                      <Suspense fallback={<div className="min-h-[300px] rounded-xl border border-border bg-card p-6 text-xs text-muted-foreground">Loading verification form…</div>}>
+                        <PlayerDetailsStep
+                          name={name}
+                          phone={phone}
+                          email={email}
+                          otp={otp}
+                          otpSent={otpSent}
+                          isOtpVerified={isOtpVerified}
+                          verificationChannel={verificationChannel}
+                          verifiedChannel={verifiedChannel}
+                          waLink={waLink}
+                          otpSending={otpSending}
+                          otpVerifying={otpVerifying}
+                          onChangeName={setName}
+                          onChangePhone={(raw) => {
+                            const val = raw.replace(/\D/g, "").substring(0, 10);
+                            setPhone(val);
+                            if (verificationChannel === "whatsapp") {
+                              setOtpSent(false);
+                              setIsOtpVerified(false);
+                              setVerifiedChannel(null);
+                            }
+                          }}
+                          onChangeEmail={(val) => {
+                            setEmail(val);
+                            if (verificationChannel === "email") {
+                              setOtpSent(false);
+                              setIsOtpVerified(false);
+                              setVerifiedChannel(null);
+                            }
+                          }}
+                          onChangeOtp={setOtp}
+                          onChangeChannel={(ch) => {
+                            setVerificationChannel(ch);
                             setOtpSent(false);
-                            setIsOtpVerified(false);
-                            setVerifiedChannel(null);
-                          }
-                        }}
-                        onChangeEmail={(val) => {
-                          setEmail(val);
-                          if (verificationChannel === "email") {
-                            setOtpSent(false);
-                            setIsOtpVerified(false);
-                            setVerifiedChannel(null);
-                          }
-                        }}
-                        onChangeOtp={setOtp}
-                        onChangeChannel={(ch) => {
-                          setVerificationChannel(ch);
-                          setOtpSent(false);
-                          setOtp("");
-                        }}
-                        onSendOtp={handleSendOtp}
-                        onVerifyOtp={handleVerifyOtp}
-                        onBack={() => setStage("schedule")}
-                        onContinue={handleContinueFromDetails}
-                      />
+                            setOtp("");
+                          }}
+                          onSendOtp={handleSendOtp}
+                          onVerifyOtp={handleVerifyOtp}
+                          onBack={() => setStage("schedule")}
+                          onContinue={handleContinueFromDetails}
+                        />
+                      </Suspense>
                     )}
 
                     {stage === "payment" && selectedSlotGroup && (
-                      <PaymentStep
-                        facilityName={facilityName}
-                        selectedDate={selectedDate}
-                        durationMins={durationMins}
-                        selectedSlotGroup={selectedSlotGroup}
-                        availableOffers={availableOffers}
-                        couponCode={couponCode}
-                        appliedCoupon={appliedCoupon}
-                        couponDiscount={couponDiscount}
-                        isApplyingCoupon={isApplyingCoupon}
-                        loyaltyStatus={loyaltyStatus}
-                        redeemCoins={redeemCoins}
-                        maxRedeemableCoins={maxRedeemableCoins}
-                        coinsDiscount={coinsDiscount}
-                        finalPayable={finalPayable}
-                        upiSettings={upiSettings}
-                        utrNumber={utrNumber}
-                        requiresFullUtr={requiresFullUtr}
-                        isSubmitting={isSubmitting}
-                        isSlotExpired={isSelectedSlotExpired}
-                        conflictError={conflictError}
-                        onChangeCouponCode={setCouponCode}
-                        onApplyCoupon={handleApplyCoupon}
-                        onRemoveCoupon={handleRemoveCoupon}
-                        onToggleRedeemCoins={setRedeemCoins}
-                        onChangeUtrNumber={setUtrNumber}
-                        onBackToDetails={() => setStage("details")}
-                        onPickAnotherSlot={() => {
-                          setConflictError(null);
-                          setSelectedSlotGroup(null);
-                          setSelectedSlot(null);
-                          setStage("schedule");
-                          fetchSlots();
-                        }}
-                        onSubmitBooking={handleConfirmUpiBooking}
-                      />
+                      <Suspense fallback={<div className="min-h-[320px] rounded-xl border border-border bg-card p-6 text-xs text-muted-foreground">Loading UPI checkout…</div>}>
+                        <PaymentStep
+                          facilityName={facilityName}
+                          selectedDate={selectedDate}
+                          durationMins={durationMins}
+                          selectedSlotGroup={selectedSlotGroup}
+                          availableOffers={availableOffers}
+                          couponCode={couponCode}
+                          appliedCoupon={appliedCoupon}
+                          couponDiscount={couponDiscount}
+                          isApplyingCoupon={isApplyingCoupon}
+                          loyaltyStatus={loyaltyStatus}
+                          redeemCoins={redeemCoins}
+                          maxRedeemableCoins={maxRedeemableCoins}
+                          coinsDiscount={coinsDiscount}
+                          finalPayable={finalPayable}
+                          upiSettings={upiSettings}
+                          utrNumber={utrNumber}
+                          requiresFullUtr={requiresFullUtr}
+                          isSubmitting={isSubmitting}
+                          isSlotExpired={isSelectedSlotExpired}
+                          conflictError={conflictError}
+                          onChangeCouponCode={setCouponCode}
+                          onApplyCoupon={handleApplyCoupon}
+                          onRemoveCoupon={handleRemoveCoupon}
+                          onToggleRedeemCoins={setRedeemCoins}
+                          onChangeUtrNumber={setUtrNumber}
+                          onBackToDetails={() => setStage("details")}
+                          onPickAnotherSlot={() => {
+                            setConflictError(null);
+                            setSelectedSlotGroup(null);
+                            setSelectedSlot(null);
+                            setStage("schedule");
+                            fetchSlots();
+                          }}
+                          onSubmitBooking={handleConfirmUpiBooking}
+                        />
+                      </Suspense>
                     )}
                   </div>
 

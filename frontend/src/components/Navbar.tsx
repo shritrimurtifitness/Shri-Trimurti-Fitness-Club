@@ -3,8 +3,8 @@ import { Link, useLocation } from "react-router-dom";
 import { Menu, X, Phone, MessageCircle, Sun, Moon, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/components/ThemeProvider";
-import logoImage from "@/assets/logo.png";
 import { useContactSettings } from "@/hooks/useArenaData";
+import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 
 const navLinks = [
@@ -51,8 +51,11 @@ export default function Navbar() {
             className="flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
           >
             <img
-              src={logoImage}
-              alt="Shri Trimurti Fitness Club crest"
+              src="/media/logo-96.webp"
+              alt="Shri Trimurti Sports Arena crest"
+              width={40}
+              height={40}
+              decoding="async"
               className="h-8 w-8 sm:h-10 sm:w-10 object-contain shrink-0"
             />
             <div className="flex flex-col leading-none min-w-0">
@@ -96,10 +99,11 @@ export default function Navbar() {
           <div className="hidden lg:flex items-center gap-2.5 shrink-0">
             <a
               href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-                "Hi Shri Trimurti Fitness Club, I would like to inquire about turf booking.",
+                "Hi Shri Trimurti Sports Arena, I would like to inquire about turf booking in Koparde.",
               )}`}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => trackEvent("click_whatsapp", { placement: "navbar_desktop" })}
               aria-label="Chat on WhatsApp"
               title="Chat on WhatsApp"
               className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -181,6 +185,7 @@ export default function Navbar() {
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <a
                 href={`tel:${phone}`}
+                onClick={() => trackEvent("click_phone", { placement: "navbar_mobile" })}
                 className="flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
               >
                 <Phone className="h-4 w-4 text-primary" />
@@ -188,10 +193,11 @@ export default function Navbar() {
               </a>
               <a
                 href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-                  "Hi Shri Trimurti Fitness Club, I want to book a turf slot.",
+                  "Hi Shri Trimurti Sports Arena, I want to book a turf slot.",
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackEvent("click_whatsapp", { placement: "navbar_mobile" })}
                 className="flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
               >
                 <MessageCircle className="h-4 w-4 text-primary" />

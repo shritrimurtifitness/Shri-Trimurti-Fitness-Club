@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FacilityItem, formatHourShort, getSportImage } from "./types";
 import { optimizeCloudinaryUrl, getCloudinarySrcSet } from "@/hooks/useArenaData";
-import arenaKopardePitch from "@/assets/arena-koparde-pitch.jpg";
 
 interface SportSelectorProps {
   facilities: FacilityItem[];
@@ -121,6 +120,8 @@ export default function SportSelector({
                   src={imgSrc}
                   srcSet={imgSrcSet}
                   sizes="(max-width: 639px) 96px, 280px"
+                  width={600}
+                  height={375}
                   alt={fac.name}
                   loading="lazy"
                   decoding="async"
@@ -129,7 +130,7 @@ export default function SportSelector({
                     if (img.dataset.fallbackApplied) return;
                     img.dataset.fallbackApplied = "1";
                     img.srcset = "";
-                    img.src = arenaKopardePitch;
+                    img.src = "/media/arena-koparde-pitch-480.webp";
                   }}
                   className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.015]"
                 />

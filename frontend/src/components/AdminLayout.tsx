@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useNavigate, Link, Outlet, useLocation } from "react-router-dom";
 import { MotionConfig } from "framer-motion";
-import logoImage from "@/assets/logo.png";
 import {
   Activity,
   BarChart3,
@@ -35,8 +34,10 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTheme } from "@/components/ThemeProvider";
+import SeoHead from "@/components/SeoHead";
+import { STATIC_ROUTE_SEO } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
 import { useSocket } from "@/hooks/useSocket";
@@ -194,7 +195,12 @@ export default function AdminLayout() {
     (tokenData?.email ? String(tokenData.email).split("@")[0] : isAdmin ? "Admin" : "Staff");
 
   return (
+    <TooltipProvider>
     <MotionConfig reducedMotion="user">
+    <SeoHead
+      {...STATIC_ROUTE_SEO.adminConsole}
+      title={`${currentMeta.name} | Arena Console — Shri Trimurti Sports Arena`}
+    />
     <div className="h-screen bg-background flex overflow-hidden">
       {/* Sidebar Rail / Drawer */}
       <aside
@@ -220,7 +226,9 @@ export default function AdminLayout() {
             )}
           >
             <img
-              src={logoImage}
+              src="/media/logo-96.webp"
+              width={32}
+              height={32}
               alt="Shri Trimurti Sports Arena"
               className="h-8 w-8 object-contain shrink-0"
             />
@@ -497,5 +505,6 @@ export default function AdminLayout() {
       </div>
     </div>
     </MotionConfig>
+    </TooltipProvider>
   );
 }

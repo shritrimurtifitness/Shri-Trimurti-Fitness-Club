@@ -1,7 +1,5 @@
 import { format, parse, isAfter } from "date-fns";
 import { formatTime12Hour } from "@/lib/utils";
-import arenaKopardeWide from "@/assets/arena-koparde-wide.jpg";
-import arenaKopardePitch from "@/assets/arena-koparde-pitch.jpg";
 
 export type BookingStage = "schedule" | "details" | "payment" | "confirmation";
 
@@ -118,16 +116,16 @@ export interface ConfirmedBooking {
 }
 
 export const FALLBACK_SPORT_IMAGES: Record<string, string> = {
-  cricket: arenaKopardeWide,
-  football: arenaKopardePitch,
-  volleyball: arenaKopardeWide,
+  cricket: "/media/arena-koparde-wide-960.webp",
+  football: "/media/arena-koparde-pitch-800.webp",
+  volleyball: "/media/arena-koparde-wide-960.webp",
 };
 
 export function getSportImage(facility?: FacilityItem | null): string {
-  if (!facility) return arenaKopardeWide;
+  if (!facility) return "/media/arena-koparde-wide-960.webp";
   if (facility.image_url) return facility.image_url;
   const key = facility.facility_type?.toLowerCase() || "";
-  return FALLBACK_SPORT_IMAGES[key] || arenaKopardeWide;
+  return FALLBACK_SPORT_IMAGES[key] || "/media/arena-koparde-wide-960.webp";
 }
 
 export function formatHourShort(h?: number | null): string {

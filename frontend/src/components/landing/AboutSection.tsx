@@ -1,4 +1,4 @@
-import arenaKopardePitch from "@/assets/arena-koparde-pitch.jpg";
+import { Link } from "react-router-dom";
 import { useFacilities, formatSportsList } from "@/hooks/useArenaData";
 
 const bookingPillars = [
@@ -37,14 +37,28 @@ export default function AboutSection() {
                 The Playing Experience
               </p>
               <h2 className="font-heading text-3xl sm:text-4xl lg:text-[2.65rem] font-bold tracking-tight leading-[1.1] text-white">
-                Built for {sportsPhrase} in Koparde.
+                Built for {sportsPhrase} in Koparde, Kolhapur.
               </h2>
             </div>
 
             <p className="text-sm sm:text-base text-white/80 leading-relaxed">
-              Shri Trimurti Fitness Club operates an enclosed, floodlit synthetic turf ground near
-              Yashwant Bank, Kuditre Factory—maintained daily so local teams, college squads, and
-              evening groups can book live slots without waiting for manual callbacks.
+              Shri Trimurti Sports Arena is an enclosed, floodlit sports arena near{" "}
+              <a href="#contact-section" className="text-lime underline decoration-lime/65 underline-offset-4 hover:decoration-lime">
+                Yashwant Bank, Kuditre Factory in Koparde
+              </a>
+              —built for online turf booking near Kolhapur. Local squads check{" "}
+              <a href="#pricing" className="text-lime underline decoration-lime/65 underline-offset-4 hover:decoration-lime">
+                live hourly turf tariffs
+              </a>{" "}
+              and reserve{" "}
+              <Link to="/book?facility=cricket" className="text-lime underline decoration-lime/65 underline-offset-4 hover:decoration-lime">
+                box cricket near Kolhapur
+              </Link>{" "}
+              or{" "}
+              <Link to="/book?facility=football" className="text-lime underline decoration-lime/65 underline-offset-4 hover:decoration-lime">
+                football turf in Koparde
+              </Link>{" "}
+              without waiting for phone callbacks.
             </p>
 
             {/* Hairline-Separated Operational Pillars */}
@@ -72,8 +86,12 @@ export default function AboutSection() {
             <div className="overflow-hidden rounded-xl border border-white/15 bg-[#0B1F16]">
               <div className="aspect-[4/3] w-full overflow-hidden">
                 <img
-                  src={arenaKopardePitch}
+                  src="/media/arena-koparde-pitch-800.webp"
+                  srcSet="/media/arena-koparde-pitch-480.webp 480w, /media/arena-koparde-pitch-800.webp 800w, /media/arena-koparde-pitch-1200.webp 1200w"
+                  sizes="(max-width: 1023px) 100vw, 50vw"
                   alt="Two-tone synthetic turf stripes, white boundary circle, and perimeter netting at Shri Trimurti Sports Arena in Koparde"
+                  width={800}
+                  height={600}
                   loading="lazy"
                   decoding="async"
                   className="h-full w-full object-cover"

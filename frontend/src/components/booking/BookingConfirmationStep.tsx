@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import TeamSplitModal from "@/components/TeamSplitModal";
 import { ARENA_DEFAULT_MAP_URL } from "@/lib/whatsapp";
+import { trackEvent } from "@/lib/analytics";
 import { ConfirmedBooking, SlotGroup } from "./types";
 
 interface BookingConfirmationStepProps {
@@ -233,7 +234,10 @@ export default function BookingConfirmationStep({
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <Button asChild size="sm" className="h-10 font-semibold gap-1.5">
-              <a href={`tel:${contactPhone.replace(/\s+/g, "")}`}>
+              <a
+                href={`tel:${contactPhone.replace(/\s+/g, "")}`}
+                onClick={() => trackEvent("click_phone", { placement: "confirmation_support" })}
+              >
                 <Phone className="h-3.5 w-3.5" />
                 Call Manager
               </a>
@@ -247,6 +251,7 @@ export default function BookingConfirmationStep({
                 )}`}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => trackEvent("click_whatsapp", { placement: "confirmation_support" })}
               >
                 <MessageSquare className="h-3.5 w-3.5 text-success" />
                 WhatsApp Manager
@@ -394,7 +399,12 @@ export default function BookingConfirmationStep({
             </div>
           </div>
           <Button asChild variant="outline" size="sm" className="h-8 shrink-0 gap-1.5 text-xs">
-            <a href={mapsHref} target="_blank" rel="noreferrer">
+            <a
+              href={mapsHref}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => trackEvent("click_directions", { placement: "confirmation_directions" })}
+            >
               Maps
               <ExternalLink className="h-3 w-3" />
             </a>

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFacilities, useContactSettings, formatHourNumber } from "@/hooks/useArenaData";
+import { trackEvent } from "@/lib/analytics";
 import api from "@/lib/api";
 
 interface Plan {
@@ -29,7 +30,7 @@ export default function PricingSection() {
       return Array.isArray(res.data) ? res.data : [];
     },
     staleTime: 60_000,
-    retry: 1,
+    retry: 0,
   });
 
   const cleanPhone = (settings?.phone || "+919595153006").replace(/[^0-9]/g, "");
@@ -51,7 +52,7 @@ export default function PricingSection() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-8 lg:mb-10">
           <div>
-            <p className="text-overline uppercase tracking-[0.1em] text-primary font-semibold mb-2">
+            <p className="text-overline uppercase tracking-[0.1em] text-brand-ink font-semibold mb-2">
               Hourly Tariffs
             </p>
             <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
@@ -118,6 +119,7 @@ export default function PricingSection() {
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() => trackEvent("click_whatsapp", { placement: "pricing_plan" })}
                     >
                       Inquire on WhatsApp
                     </a>
@@ -240,11 +242,12 @@ export default function PricingSection() {
           Need full-day group bookings, coaching batches, or knockout tournament slots?{" "}
           <a
             href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-              "Hi Shri Trimurti Fitness Club, I want to inquire about group or bulk turf booking.",
+              "Hi Shri Trimurti Sports Arena, I want to inquire about group or bulk turf booking.",
             )}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[32px] items-center font-semibold text-primary hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => trackEvent("click_whatsapp", { placement: "pricing_bulk" })}
+            className="inline-flex min-h-[32px] items-center font-semibold text-brand-ink underline decoration-current/45 underline-offset-4 hover:decoration-current rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Message the arena desk on WhatsApp →
           </a>

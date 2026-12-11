@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import AuthSplitShell from "@/components/auth/AuthSplitShell";
+import SeoHead from "@/components/SeoHead";
+import { STATIC_ROUTE_SEO } from "@/lib/seo";
 
 export default function ResetPassword() {
   const [searchParams] = useSearchParams();
@@ -64,7 +66,9 @@ export default function ResetPassword() {
   };
 
   return (
-    <AuthSplitShell
+    <>
+      <SeoHead {...STATIC_ROUTE_SEO.resetPassword} />
+      <AuthSplitShell
       title={success ? "Password Updated" : "Create New Password"}
       subtitle={
         success
@@ -187,5 +191,6 @@ export default function ResetPassword() {
         )}
       </div>
     </AuthSplitShell>
+    </>
   );
 }

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { MapPin, Phone, Mail, Clock, MessageCircle } from "lucide-react";
-import logoImage from "@/assets/logo.png";
 import { useContactSettings, useFacilities, deriveArenaHours } from "@/hooks/useArenaData";
+import { trackEvent } from "@/lib/analytics";
 
 const FacebookIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
@@ -35,7 +35,10 @@ export default function FooterSection() {
   const { data: settings } = useContactSettings();
   const { data: facilities = [] } = useFacilities();
 
-  const address = settings?.address || "Near Yashwant Bank, Kuditre Factory, Koparde";
+  const rawAddress = (settings?.address || "Near Yashwant Bank, Kuditre Factory, Koparde").trim();
+  const address = /kolhapur/i.test(rawAddress) ? rawAddress : `${rawAddress}, Kolhapur`;
+  const googleMapsUrl =
+    settings?.google_maps_url || "https://www.google.com/maps?cid=9618995182126548358";
   const phone = settings?.phone || "+91 9595153006";
   const email = settings?.email || "shritrimurtifitness@gmail.com";
   const hours = deriveArenaHours(facilities, settings);
@@ -66,13 +69,17 @@ export default function FooterSection() {
           <div className="col-span-2 lg:col-span-4 space-y-4">
             <Link to="/" className="inline-flex items-center gap-3">
               <img
-                src={logoImage}
-                alt="Shri Trimurti Fitness Club crest"
+                src="/media/logo-96.webp"
+                alt="Shri Trimurti Sports Arena crest"
+                width={40}
+                height={40}
+                loading="lazy"
+                decoding="async"
                 className="h-10 w-10 object-contain shrink-0"
               />
               <div>
                 <p className="font-heading text-base font-bold text-white leading-tight">
-                  Shri Trimurti Fitness Club
+                  Shri Trimurti Sports Arena
                 </p>
                 <p className="text-[11px] uppercase tracking-[0.12em] text-white/60">
                   Koparde, Kolhapur
@@ -80,16 +87,17 @@ export default function FooterSection() {
               </div>
             </Link>
             <p className="text-sm text-white/70 leading-relaxed max-w-sm">
-              Floodlit synthetic turf arena for box cricket, 8-a-side football, and evening team
-              sports in Koparde.
+              Sports arena in Koparde near Kolhapur offering floodlit cricket turf, 8-a-side
+              football turf, and volleyball slot booking online.
             </p>
             <div className="flex items-center gap-2">
               <a
                 href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-                  "Hi Shri Trimurti Fitness Club, I have a question.",
+                  "Hi Shri Trimurti Sports Arena, I have a question about turf booking.",
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackEvent("click_whatsapp", { placement: "footer" })}
                 aria-label="WhatsApp"
                 className="flex h-9 w-9 items-center justify-center rounded-md border border-white/15 bg-white/5 text-white/80 hover:bg-white/15 hover:text-white transition-colors"
               >
@@ -111,20 +119,20 @@ export default function FooterSection() {
           </div>
 
           {/* Navigate */}
-          <div className="col-span-1 lg:col-span-2">
-            <h4 className="font-heading text-xs font-semibold uppercase tracking-wider text-white/60 mb-3.5">
+          <nav aria-label="Footer navigation" className="col-span-1 lg:col-span-2">
+            <p className="font-heading text-xs font-semibold uppercase tracking-wider text-white/60 mb-3.5">
               Navigate
-            </h4>
+            </p>
             <ul className="space-y-0.5 text-sm">
               {[
                 { name: "Home", path: "/" },
-                { name: "Book Slot", path: "/book" },
+                { name: "Book Turf Slot", path: "/book" },
                 { name: "My Bookings", path: "/my-bookings" },
-                { name: "Facilities", path: "/#facilities" },
-                { name: "Pricing", path: "/#pricing" },
+                { name: "Turf Facilities", path: "/#facilities" },
+                { name: "Hourly Pricing", path: "/#pricing" },
                 { name: "Tournaments", path: "/#tournaments" },
-                { name: "FAQs", path: "/#faq" },
-                { name: "Contact", path: "/#contact-section" },
+                { name: "Turf FAQs", path: "/#faq" },
+                { name: "Contact & Directions", path: "/#contact-section" },
               ].map((link) => (
                 <li key={link.name}>
                   <Link
@@ -136,13 +144,13 @@ export default function FooterSection() {
                 </li>
               ))}
             </ul>
-          </div>
+          </nav>
 
           {/* Sports */}
-          <div className="col-span-1 lg:col-span-3">
-            <h4 className="font-heading text-xs font-semibold uppercase tracking-wider text-white/60 mb-3.5">
+          <nav aria-label="Sports booking links" className="col-span-1 lg:col-span-3">
+            <p className="font-heading text-xs font-semibold uppercase tracking-wider text-white/60 mb-3.5">
               Sports &amp; Booking
-            </h4>
+            </p>
             <ul className="space-y-0.5 text-sm">
               {sportsLinks.map((item) => (
                 <li key={item.name}>
@@ -165,21 +173,33 @@ export default function FooterSection() {
                 </Link>
               </li>
             </ul>
-          </div>
+          </nav>
 
           {/* Venue Desk */}
-          <div className="col-span-2 lg:col-span-3">
-            <h4 className="font-heading text-xs font-semibold uppercase tracking-wider text-white/60 mb-3.5">
+          <address className="col-span-2 lg:col-span-3 not-italic">
+            <p className="font-heading text-xs font-semibold uppercase tracking-wider text-white/60 mb-3.5">
               Arena Desk
-            </h4>
+            </p>
             <ul className="space-y-2 text-sm text-white/75">
               <li className="flex items-start gap-2.5">
                 <MapPin className="h-4 w-4 text-lime shrink-0 mt-0.5" aria-hidden="true" />
-                <span>{address}</span>
+                <a
+                  href={googleMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => trackEvent("click_directions", { placement: "footer" })}
+                  className="hover:text-lime transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime"
+                >
+                  {address}
+                </a>
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="h-4 w-4 text-lime shrink-0" aria-hidden="true" />
-                <a href={`tel:${phone}`} className="inline-flex min-h-[32px] items-center hover:text-lime transition-colors tabular-nums rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime">
+                <a
+                  href={`tel:${phone}`}
+                  onClick={() => trackEvent("click_phone", { placement: "footer" })}
+                  className="inline-flex min-h-[32px] items-center hover:text-lime transition-colors tabular-nums rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime"
+                >
                   {phone}
                 </a>
               </li>
@@ -194,12 +214,12 @@ export default function FooterSection() {
                 <span className="tabular-nums">{hours}</span>
               </li>
             </ul>
-          </div>
+          </address>
         </div>
 
         {/* Bottom Legal Bar */}
         <div className="border-t border-white/10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/60">
-          <p>© {new Date().getFullYear()} Shri Trimurti Fitness Club. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} Shri Trimurti Sports Arena. All rights reserved.</p>
           <div className="flex items-center gap-4">
             <Link to="/privacy" className="inline-flex min-h-[32px] items-center hover:text-white transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime">
               Privacy Policy

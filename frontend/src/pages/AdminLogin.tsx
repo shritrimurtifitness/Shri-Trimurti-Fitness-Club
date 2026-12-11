@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import AuthSplitShell from "@/components/auth/AuthSplitShell";
+import SeoHead from "@/components/SeoHead";
+import { STATIC_ROUTE_SEO } from "@/lib/seo";
 
 function isTokenValid(token: string | null): boolean {
   if (!token) return false;
@@ -161,7 +163,9 @@ export default function AdminLogin() {
   };
 
   return (
-    <AuthSplitShell
+    <>
+      <SeoHead {...STATIC_ROUTE_SEO.adminLogin} />
+      <AuthSplitShell
       title="Admin Sign In"
       subtitle="Access turf bookings, slot rules, and venue operations."
     >
@@ -369,5 +373,6 @@ export default function AdminLogin() {
         </div>
       </div>
     </AuthSplitShell>
+    </>
   );
 }

@@ -6,6 +6,8 @@ import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import AuthSplitShell from "@/components/auth/AuthSplitShell";
+import SeoHead from "@/components/SeoHead";
+import { STATIC_ROUTE_SEO } from "@/lib/seo";
 
 interface Profile {
   id: string;
@@ -100,7 +102,9 @@ export default function StaffLogin() {
   }, [selectedProfile, handleKeyPress, handleBackspace]);
 
   return (
-    <AuthSplitShell
+    <>
+      <SeoHead {...STATIC_ROUTE_SEO.staffLogin} />
+      <AuthSplitShell
       title={selectedProfile ? `Hello, ${selectedProfile.name}` : "Staff Gate Entry"}
       subtitle={
         selectedProfile
@@ -250,5 +254,6 @@ export default function StaffLogin() {
         )}
       </div>
     </AuthSplitShell>
+    </>
   );
 }

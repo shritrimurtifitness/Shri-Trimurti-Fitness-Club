@@ -1,8 +1,6 @@
 import { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import logoImg from "@/assets/logo.png";
-import arenaKopardeVertical from "@/assets/arena-koparde-vertical.jpg";
 
 interface AuthSplitShellProps {
   title: string;
@@ -22,7 +20,9 @@ export default function AuthSplitShell({
       {/* Desktop Split-Screen Visual Brand Panel */}
       <aside className="hidden lg:flex lg:col-span-5 relative bg-forest text-white flex-col justify-between p-10 overflow-hidden">
         <img
-          src={arenaKopardeVertical}
+          src="/media/arena-koparde-vertical-640.webp"
+          width={640}
+          height={853}
           alt="Shri Trimurti Sports Arena synthetic turf pitch and floodlight perimeter netting in Koparde"
           decoding="async"
           className="absolute inset-0 h-full w-full object-cover opacity-40"
@@ -33,7 +33,7 @@ export default function AuthSplitShell({
         />
 
         <div className="relative z-10 flex items-center gap-3">
-          <img src={logoImg} alt="Shri Trimurti Sports Arena Logo" className="h-10 w-10 object-contain" />
+          <img src="/media/logo-96.webp" width={40} height={40} alt="Shri Trimurti Sports Arena Logo" className="h-10 w-10 object-contain" />
           <div>
             <p className="font-heading text-base font-bold leading-tight text-white">
               Shri Trimurti
@@ -73,7 +73,7 @@ export default function AuthSplitShell({
           </Link>
 
           <Link to="/" className="lg:hidden flex items-center gap-2">
-            <img src={logoImg} alt="Shri Trimurti Sports Arena" className="h-8 w-8 object-contain" />
+            <img src="/media/logo-96.webp" width={32} height={32} alt="Shri Trimurti Sports Arena" className="h-8 w-8 object-contain" />
             <span className="font-heading text-sm font-bold text-foreground">
               Shri Trimurti
             </span>

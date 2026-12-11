@@ -18,13 +18,14 @@ export default defineConfig(({ mode }) => ({
     mode === "development" && componentTagger(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'favicon-32x32.png', 'favicon-16x16.png', 'apple-touch-icon.png', 'og-image.png', 'logo.png', 'robots.txt'],
+      injectRegister: 'script-defer',
+      includeAssets: ['favicon.ico', 'favicon-32x32.png', 'favicon-16x16.png', 'apple-touch-icon.png', 'robots.txt', 'sitemap.xml'],
       manifest: {
-        name: 'SHRI TRIMURTI FITNESS CLUB',
-        short_name: 'STSA',
-        description: 'Management dashboard for SHRI TRIMURTI FITNESS CLUB',
-        theme_color: '#0a0a0a',
-        background_color: '#0a0a0a',
+        name: 'Shri Trimurti Sports Arena',
+        short_name: 'Shri Trimurti',
+        description: 'Sports arena turf booking and management platform for Shri Trimurti Sports Arena',
+        theme_color: '#151A17',
+        background_color: '#151A17',
         display: 'standalone',
         start_url: '/admin',
         scope: '/',
@@ -43,22 +44,10 @@ export default defineConfig(({ mode }) => ({
         ]
       },
       workbox: {
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/api\.akolasports\.com\/api\/.*/i, // Adjust this to your API URL
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'api-cache',
-              expiration: {
-                maxEntries: 100,
-                maxAgeSeconds: 60 * 60 * 24 // 24 hours
-              },
-              networkTimeoutSeconds: 10
-            }
-          }
-        ]
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        globPatterns: ['**/*.{css,ico,woff2}'],
+        globIgnores: ['**/*AreaChart*', '**/*AdminScanner*', '**/logo.png', '**/og-image.png', '**/arena-*.jpg', '**/*.map'],
+        navigateFallbackDenylist: [/^\/api\//, /^\/sitemap\.xml$/, /^\/robots\.txt$/],
       }
     })
   ].filter(Boolean),

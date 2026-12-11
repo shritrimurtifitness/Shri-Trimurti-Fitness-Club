@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useContactSettings, optimizeCloudinaryUrl, getCloudinarySrcSet } from "@/hooks/useArenaData";
+import { trackEvent } from "@/lib/analytics";
 import api from "@/lib/api";
 import { format } from "date-fns";
 
@@ -49,7 +50,7 @@ export default function UpcomingTournaments() {
       return Array.isArray(res.data) ? res.data : [];
     },
     staleTime: 60_000,
-    retry: 1,
+    retry: 0,
   });
 
   useEffect(() => {
@@ -100,10 +101,11 @@ export default function UpcomingTournaments() {
               <Button asChild variant="outline" size="default" className="font-semibold">
                 <a
                   href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-                    "Hi Shri Trimurti Fitness Club, I want to inquire about hosting a tournament.",
+                    "Hi Shri Trimurti Sports Arena, I want to inquire about hosting a tournament.",
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => trackEvent("click_whatsapp", { placement: "tournaments_section" })}
                 >
                   Inquire on WhatsApp
                 </a>

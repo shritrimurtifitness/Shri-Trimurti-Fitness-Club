@@ -40,7 +40,7 @@ export default function FeaturesSection() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
           {/* Left Sticky Editorial Intro */}
           <div className="lg:col-span-4">
-            <p className="text-overline uppercase tracking-[0.1em] text-primary font-semibold mb-2">
+            <p className="text-overline uppercase tracking-[0.1em] text-brand-ink font-semibold mb-2">
               On-Site Infrastructure
             </p>
             <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-3">

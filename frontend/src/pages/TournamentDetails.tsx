@@ -4,9 +4,10 @@ import { ArrowLeft, Calendar, Users, Trophy, ChevronRight, ShieldCheck } from "l
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
 import FooterSection from "@/components/landing/FooterSection";
+import SeoHead from "@/components/SeoHead";
+import { buildTournamentSeo } from "@/lib/seo";
 import api from "@/lib/api";
 import { optimizeCloudinaryUrl, getCloudinarySrcSet } from "@/hooks/useArenaData";
-import arenaKopardeWide from "@/assets/arena-koparde-wide.jpg";
 import { format, differenceInDays, differenceInHours, differenceInMinutes } from "date-fns";
 import TournamentRegistrationDialog from "./TournamentRegistrationDialog";
 import { Tournament } from "./admin/AdminTournaments";
@@ -59,6 +60,7 @@ export default function TournamentDetails() {
   if (!tournament) {
     return (
       <div className="min-h-screen bg-background flex flex-col">
+        <SeoHead {...buildTournamentSeo(null)} />
         <Navbar />
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
           <Trophy className="w-16 h-16 text-muted-foreground/30" />
@@ -76,6 +78,7 @@ export default function TournamentDetails() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
+      <SeoHead {...buildTournamentSeo(tournament)} />
       <Navbar />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-14">
@@ -94,12 +97,12 @@ export default function TournamentDetails() {
                   src={
                     tournament.banner_image
                       ? optimizeCloudinaryUrl(tournament.banner_image, 1400, { aspectRatio: "16:9", gravity: "auto" })
-                      : arenaKopardeWide
+                      : "/media/arena-koparde-wide-960.webp"
                   }
                   srcSet={
                     tournament.banner_image
                       ? getCloudinarySrcSet(tournament.banner_image, [640, 1024, 1400], { aspectRatio: "16:9", gravity: "auto" })
-                      : undefined
+                      : "/media/arena-koparde-wide-640.webp 640w, /media/arena-koparde-wide-960.webp 960w, /media/arena-koparde-wide-1440.webp 1440w"
                   }
                   sizes="(max-width: 1023px) 100vw, 66vw"
                   className="w-full h-full object-cover"

@@ -10,16 +10,29 @@ type ThemeContextType = {
 const ThemeContext = createContext<ThemeContextType>({ theme: "dark", toggleTheme: () => {} });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const stored = localStorage.getItem("theme") as Theme;
-    return stored || "dark";
-  });
+  const [theme, setTheme] = useState<Theme>("dark");
+
+  // Sync saved client preference after hydration to prevent SSR/hydration mismatch
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem("theme") as Theme | null;
+      if (stored === "light" || stored === "dark") {
+        setTheme(stored);
+      }
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove("light", "dark");
     root.classList.add(theme);
-    localStorage.setItem("theme", theme);
+    try {
+      localStorage.setItem("theme", theme);
+    } catch {
+      // Ignore storage errors
+    }
   }, [theme]);
 
   const toggleTheme = (event?: React.MouseEvent) => {

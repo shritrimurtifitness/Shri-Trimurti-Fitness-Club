@@ -1,52 +1,65 @@
+import { Suspense, lazy, useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
-import { Toaster as Sonner } from "@/components/ui/sonner";
-import { Toaster } from "@/components/ui/toaster";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { isAnalyticsConfigured } from "@/lib/analytics";
 import Index from "./pages/Index";
-import BookingPage from "./pages/BookingPage";
-import TournamentDetails from "./pages/TournamentDetails";
-import AdminLogin from "./pages/AdminLogin";
-import AdminLayout from "./components/AdminLayout";
-import AdminDashboard from "./pages/admin/AdminDashboard";
-import AdminBookings from "./pages/admin/AdminBookings";
-import AdminCalendar from "./pages/admin/AdminCalendar";
-import AdminSlots from "./pages/admin/AdminSlots";
-import AdminFacilities from "./pages/admin/AdminFacilities";
-import AdminSchedules from "./pages/admin/AdminSchedules";
-import AdminAnalytics from "./pages/admin/AdminAnalytics";
-import AdminWhatsAppLogs from "./pages/admin/AdminWhatsAppLogs";
-import AdminFinance from "./pages/admin/AdminFinance";
-import AdminTables from "./pages/admin/AdminTables";
-import AdminPricing from "./pages/admin/AdminPricing";
-import AdminGallery from "./pages/admin/AdminGallery";
-import AdminTestimonials from "./pages/admin/AdminTestimonials";
-import AdminSettings from "./pages/admin/AdminSettings";
-import AdminTournaments from "./pages/admin/AdminTournaments";
-import AdminClosures from "./pages/admin/AdminClosures";
-import AdminAdStudio from "./pages/admin/AdminAdStudio";
-import AdminAuditLogs from "./pages/admin/AdminAuditLogs";
-import AdminScanner from "./pages/admin/AdminScanner";
-import AdminGate from "./pages/admin/AdminGate";
-import AdminPresence from "./pages/admin/AdminPresence";
-import AdminStaff from "./pages/admin/AdminStaff";
-import AdminCoupons from "./pages/admin/AdminCoupons";
-import AdminRetention from "./pages/admin/AdminRetention";
-import StaffLogin from "./pages/StaffLogin";
-import ForgotPassword from "./pages/admin/ForgotPassword";
-import ResetPassword from "./pages/admin/ResetPassword";
-import MyBookings from "./pages/MyBookings";
-import PrivacyPolicy from "./pages/PrivacyPolicy";
-import TermsOfService from "./pages/TermsOfService";
-import NotFound from "./pages/NotFound";
 import ScrollToTop from "./components/ScrollToTop";
 
-const queryClient = new QueryClient();
+const Sonner = lazy(() =>
+  import("@/components/ui/sonner").then((mod) => ({ default: mod.Toaster }))
+);
+const AnalyticsConsentBanner = lazy(() => import("@/components/AnalyticsConsentBanner"));
+
+const BookingPage = lazy(() => import("./pages/BookingPage"));
+const TournamentDetails = lazy(() => import("./pages/TournamentDetails"));
+const MyBookings = lazy(() => import("./pages/MyBookings"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const TermsOfService = lazy(() => import("./pages/TermsOfService"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+
+const AdminLogin = lazy(() => import("./pages/AdminLogin"));
+const StaffLogin = lazy(() => import("./pages/StaffLogin"));
+const ForgotPassword = lazy(() => import("./pages/admin/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/admin/ResetPassword"));
+const AdminLayout = lazy(() => import("./components/AdminLayout"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminBookings = lazy(() => import("./pages/admin/AdminBookings"));
+const AdminCalendar = lazy(() => import("./pages/admin/AdminCalendar"));
+const AdminSlots = lazy(() => import("./pages/admin/AdminSlots"));
+const AdminFacilities = lazy(() => import("./pages/admin/AdminFacilities"));
+const AdminSchedules = lazy(() => import("./pages/admin/AdminSchedules"));
+const AdminAnalytics = lazy(() => import("./pages/admin/AdminAnalytics"));
+const AdminWhatsAppLogs = lazy(() => import("./pages/admin/AdminWhatsAppLogs"));
+const AdminFinance = lazy(() => import("./pages/admin/AdminFinance"));
+const AdminTables = lazy(() => import("./pages/admin/AdminTables"));
+const AdminPricing = lazy(() => import("./pages/admin/AdminPricing"));
+const AdminGallery = lazy(() => import("./pages/admin/AdminGallery"));
+const AdminTestimonials = lazy(() => import("./pages/admin/AdminTestimonials"));
+const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
+const AdminTournaments = lazy(() => import("./pages/admin/AdminTournaments"));
+const AdminClosures = lazy(() => import("./pages/admin/AdminClosures"));
+const AdminAdStudio = lazy(() => import("./pages/admin/AdminAdStudio"));
+const AdminAuditLogs = lazy(() => import("./pages/admin/AdminAuditLogs"));
+const AdminScanner = lazy(() => import("./pages/admin/AdminScanner"));
+const AdminGate = lazy(() => import("./pages/admin/AdminGate"));
+const AdminPresence = lazy(() => import("./pages/admin/AdminPresence"));
+const AdminStaff = lazy(() => import("./pages/admin/AdminStaff"));
+const AdminCoupons = lazy(() => import("./pages/admin/AdminCoupons"));
+const AdminRetention = lazy(() => import("./pages/admin/AdminRetention"));
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
 
 function isTokenExpired(token: string): boolean {
   try {
-    const payload = JSON.parse(atob(token.split('.')[1]));
+    const payload = JSON.parse(atob(token.split(".")[1]));
     if (!payload.exp) return false;
     return payload.exp * 1000 < Date.now();
   } catch {
@@ -63,64 +76,86 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <ThemeProvider>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
+function RouteFallback() {
+  return (
+    <div className="min-h-screen bg-background flex items-center justify-center p-6 text-xs font-medium text-muted-foreground">
+      Loading console…
+    </div>
+  );
+}
+
+const withRouteSuspense = (node: React.ReactNode) => (
+  <Suspense fallback={<RouteFallback />}>{node}</Suspense>
+);
+
+const App = () => {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setMounted(true), 600);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
         <BrowserRouter>
           <ScrollToTop />
           <Routes>
             <Route path="/" element={<Index />} />
-            <Route path="/book" element={<BookingPage />} />
-            <Route path="/my-bookings" element={<MyBookings />} />
-            <Route path="/privacy" element={<PrivacyPolicy />} />
-            <Route path="/terms" element={<TermsOfService />} />
-            <Route path="/tournaments/:id" element={<TournamentDetails />} />
-            <Route path="/admin/login" element={<AdminLogin />} />
-            <Route path="/admin/staff-login" element={<StaffLogin />} />
-            <Route path="/admin/forgot-password" element={<ForgotPassword />} />
-            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/book" element={withRouteSuspense(<BookingPage />)} />
+            <Route path="/my-bookings" element={withRouteSuspense(<MyBookings />)} />
+            <Route path="/privacy" element={withRouteSuspense(<PrivacyPolicy />)} />
+            <Route path="/terms" element={withRouteSuspense(<TermsOfService />)} />
+            <Route path="/tournaments/:id" element={withRouteSuspense(<TournamentDetails />)} />
+            <Route path="/admin/login" element={withRouteSuspense(<AdminLogin />)} />
+            <Route path="/admin/staff-login" element={withRouteSuspense(<StaffLogin />)} />
+            <Route path="/admin/forgot-password" element={withRouteSuspense(<ForgotPassword />)} />
+            <Route path="/reset-password" element={withRouteSuspense(<ResetPassword />)} />
             <Route
               path="/admin"
-              element={
+              element={withRouteSuspense(
                 <ProtectedRoute>
                   <AdminLayout />
                 </ProtectedRoute>
-              }
+              )}
             >
-              <Route index element={<AdminDashboard />} />
-              <Route path="gate" element={<AdminGate />} />
-              <Route path="bookings" element={<AdminBookings />} />
-              <Route path="calendar" element={<AdminCalendar />} />
-              <Route path="scan" element={<AdminScanner />} />
-              <Route path="presence" element={<AdminPresence />} />
-              <Route path="tournaments" element={<AdminTournaments />} />
-              <Route path="slots" element={<AdminSlots />} />
-              <Route path="facilities" element={<AdminFacilities />} />
-              <Route path="schedules" element={<AdminSchedules />} />
-              <Route path="tables" element={<AdminTables />} />
-              <Route path="closures" element={<AdminClosures />} />
-              <Route path="analytics" element={<AdminAnalytics />} />
-              <Route path="whatsapp-logs" element={<AdminWhatsAppLogs />} />
-              <Route path="finance" element={<AdminFinance />} />
-              <Route path="coupons" element={<AdminCoupons />} />
-              <Route path="retention" element={<AdminRetention />} />
-              <Route path="pricing" element={<AdminPricing />} />
-              <Route path="gallery" element={<AdminGallery />} />
-              <Route path="testimonials" element={<AdminTestimonials />} />
-              <Route path="ads" element={<AdminAdStudio />} />
-              <Route path="audit-logs" element={<AdminAuditLogs />} />
-              <Route path="staff" element={<AdminStaff />} />
-              <Route path="settings" element={<AdminSettings />} />
+              <Route index element={withRouteSuspense(<AdminDashboard />)} />
+              <Route path="gate" element={withRouteSuspense(<AdminGate />)} />
+              <Route path="bookings" element={withRouteSuspense(<AdminBookings />)} />
+              <Route path="calendar" element={withRouteSuspense(<AdminCalendar />)} />
+              <Route path="scan" element={withRouteSuspense(<AdminScanner />)} />
+              <Route path="presence" element={withRouteSuspense(<AdminPresence />)} />
+              <Route path="tournaments" element={withRouteSuspense(<AdminTournaments />)} />
+              <Route path="slots" element={withRouteSuspense(<AdminSlots />)} />
+              <Route path="facilities" element={withRouteSuspense(<AdminFacilities />)} />
+              <Route path="schedules" element={withRouteSuspense(<AdminSchedules />)} />
+              <Route path="tables" element={withRouteSuspense(<AdminTables />)} />
+              <Route path="closures" element={withRouteSuspense(<AdminClosures />)} />
+              <Route path="analytics" element={withRouteSuspense(<AdminAnalytics />)} />
+              <Route path="whatsapp-logs" element={withRouteSuspense(<AdminWhatsAppLogs />)} />
+              <Route path="finance" element={withRouteSuspense(<AdminFinance />)} />
+              <Route path="coupons" element={withRouteSuspense(<AdminCoupons />)} />
+              <Route path="retention" element={withRouteSuspense(<AdminRetention />)} />
+              <Route path="pricing" element={withRouteSuspense(<AdminPricing />)} />
+              <Route path="gallery" element={withRouteSuspense(<AdminGallery />)} />
+              <Route path="testimonials" element={withRouteSuspense(<AdminTestimonials />)} />
+              <Route path="ads" element={withRouteSuspense(<AdminAdStudio />)} />
+              <Route path="audit-logs" element={withRouteSuspense(<AdminAuditLogs />)} />
+              <Route path="staff" element={withRouteSuspense(<AdminStaff />)} />
+              <Route path="settings" element={withRouteSuspense(<AdminSettings />)} />
             </Route>
-            <Route path="*" element={<NotFound />} />
+            <Route path="*" element={withRouteSuspense(<NotFound />)} />
           </Routes>
         </BrowserRouter>
-      </TooltipProvider>
-    </ThemeProvider>
-  </QueryClientProvider>
-);
+        {mounted && (
+          <Suspense fallback={null}>
+            <Sonner />
+            {isAnalyticsConfigured() && <AnalyticsConsentBanner />}
+          </Suspense>
+        )}
+      </ThemeProvider>
+    </QueryClientProvider>
+  );
+};
 
 export default App;
