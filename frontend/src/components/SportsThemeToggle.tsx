@@ -34,10 +34,10 @@ export default function SportsThemeToggle({ className = "", size = "md" }: Sport
       aria-label="Toggle sports stadium theme"
       title={isDark ? "⚽ Kick off: Switch to Day Match (Light Mode)" : "🎾 Serve: Switch to Floodlit Night Match (Dark Mode)"}
       onClick={handleClick}
-      className={`relative inline-flex items-center rounded-full p-[2px] transition-colors duration-300 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#39FF14] ${
+      className={`relative inline-flex items-center rounded-full p-[2px] transition-colors duration-200 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         isDark
-          ? "bg-[#082012] border-2 border-[#39FF14] shadow-[0_0_12px_rgba(57,255,20,0.35)]"
-          : "bg-[#059669] border-2 border-emerald-300 shadow-[0_2px_8px_rgba(5,150,105,0.35)]"
+          ? "bg-[#082012] border border-primary shadow-xs"
+          : "bg-[#059669] border border-emerald-400/70 shadow-xs"
       } ${className}`}
       style={{
         width: `${trackWidth}px`,
@@ -111,11 +111,9 @@ export default function SportsThemeToggle({ className = "", size = "md" }: Sport
         transition={{
           type: "spring",
           stiffness: 420,
-          damping: 24,
+          damping: 26,
           mass: 0.8,
         }}
-        whileHover={{ scale: 1.08 }}
-        whileTap={{ scale: 0.9 }}
       >
         {isDark ? (
           /* ======================================================== */

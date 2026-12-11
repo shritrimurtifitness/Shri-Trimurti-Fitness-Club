@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 const PERMISSION_GROUPS = [
   {
@@ -14,8 +15,8 @@ const PERMISSION_GROUPS = [
     tabs: [
       { path: "/admin", label: "Dashboard" },
       { path: "/admin/scan", label: "Scan Entry" },
+      { path: "/admin/gate", label: "Gate Security" },
       { path: "/admin/presence", label: "Live Presence" },
-
     ]
   },
   {
@@ -34,6 +35,7 @@ const PERMISSION_GROUPS = [
       { path: "/admin/slots", label: "Daily Slots" },
       { path: "/admin/tables", label: "Live Tables" },
       { path: "/admin/schedules", label: "Weekly Schedule" },
+      { path: "/admin/closures", label: "Arena Closures" },
       { path: "/admin/pricing", label: "Pricing Plans" },
       { path: "/admin/facilities", label: "Sports Events" },
       { path: "/admin/tournaments", label: "Tournaments" },
@@ -43,6 +45,8 @@ const PERMISSION_GROUPS = [
     category: "Marketing",
     tabs: [
       { path: "/admin/gallery", label: "Gallery" },
+      { path: "/admin/coupons", label: "Promo Coupons" },
+      { path: "/admin/retention", label: "Squad Retention" },
       { path: "/admin/testimonials", label: "Testimonials" },
       { path: "/admin/ads", label: "Ad Studio" },
     ]
@@ -156,15 +160,15 @@ export default function AdminStaff() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="font-heading text-xl font-bold text-foreground">Staff Management</h2>
-          <p className="text-sm text-muted-foreground">Create staff accounts and manage their dashboard access.</p>
-        </div>
-        <Button onClick={openAdd} className="bg-gradient-turf text-primary-foreground shadow-turf">
-          <UserPlus className="w-4 h-4 mr-2" /> Add Staff
-        </Button>
-      </div>
+      <AdminPageHeader
+        title="Staff & Permissions"
+        description="Create staff accounts and configure module-level dashboard permissions."
+        actions={
+          <Button onClick={openAdd} size="sm">
+            <UserPlus className="w-4 h-4 mr-1.5" /> Add Staff
+          </Button>
+        }
+      />
 
       {/* Staff List */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -180,10 +184,10 @@ export default function AdminStaff() {
                     PIN Active
                   </Badge>
                 )}
-                <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-foreground" onClick={() => openEdit(s)}>
+                <Button size="icon" variant="ghost" aria-label={`Edit ${s.name}`} className="h-8 w-8 text-muted-foreground hover:text-foreground" onClick={() => openEdit(s)}>
                   <Edit3 className="w-4 h-4" />
                 </Button>
-                <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => handleDelete(s.id, s.name)}>
+                <Button size="icon" variant="ghost" aria-label={`Delete ${s.name}`} className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => handleDelete(s.id, s.name)}>
                   <Trash2 className="w-4 h-4" />
                 </Button>
               </div>
@@ -322,7 +326,7 @@ export default function AdminStaff() {
           </div>
           <DialogFooter className="flex gap-2 pt-2">
             <Button variant="outline" onClick={() => setIsDialogOpen(false)} className="flex-1">Cancel</Button>
-            <Button onClick={handleSubmit} className="flex-1 bg-gradient-turf text-primary-foreground shadow-turf">
+            <Button onClick={handleSubmit} className="flex-1">
               {editingStaff ? "Update Staff" : "Create Staff"}
             </Button>
           </DialogFooter>

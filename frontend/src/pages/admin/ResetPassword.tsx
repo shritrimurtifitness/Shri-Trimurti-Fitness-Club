@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
-import { Lock, ArrowLeft, KeyRound, CheckCircle2, AlertCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import AuthSplitShell from "@/components/auth/AuthSplitShell";
 
 export default function ResetPassword() {
   const [searchParams] = useSearchParams();
@@ -14,139 +15,177 @@ export default function ResetPassword() {
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) {
-      toast.error("Invalid reset link");
+      toast.error("Invalid or missing reset link.");
       navigate("/admin/login");
     }
   }, [token, navigate]);
 
+  const passwordsMismatch = Boolean(password && confirmPassword && password !== confirmPassword);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password !== confirmPassword) {
-      return toast.error("Passwords do not match");
-    }
+    setFormError(null);
+
     if (password.length < 6) {
-      return toast.error("Password must be at least 6 characters");
+      setFormError("Password must be at least 6 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setFormError("Passwords do not match.");
+      return;
     }
 
     setLoading(true);
     try {
-      await api.post("/auth/reset-password", { 
-        token, 
-        newPassword: password 
+      await api.post("/auth/reset-password", {
+        token,
+        newPassword: password,
       });
       setSuccess(true);
-      toast.success("Password reset successfully!");
+      toast.success("Password updated.");
       setTimeout(() => {
         navigate("/admin/login");
-      }, 3000);
+      }, 2500);
     } catch (err: any) {
-      toast.error(err.response?.data?.error || "Failed to reset password");
+      const msg = err.response?.data?.error || "Failed to update password. Link may have expired.";
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
   };
 
-  if (success) {
-    return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="w-full max-w-md bg-card border border-border p-8 rounded-2xl shadow-xl text-center space-y-6"
-        >
-          <div className="w-16 h-16 bg-emerald-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
-            <CheckCircle2 className="w-8 h-8 text-emerald-500" />
-          </div>
-          <h2 className="text-2xl font-bold text-foreground">Password Reset!</h2>
-          <p className="text-muted-foreground">
-            Your password has been successfully updated. Redirecting you to login...
-          </p>
-          <div className="pt-4">
-            <Link to="/admin/login">
-              <Button className="w-full bg-gradient-turf text-primary-foreground">
-                Login Now
-              </Button>
-            </Link>
-          </div>
-        </motion.div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md space-y-8"
-      >
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 bg-primary/10 rounded-xl flex items-center justify-center mx-auto mb-4">
-            <KeyRound className="w-6 h-6 text-primary" />
+    <AuthSplitShell
+      title={success ? "Password Updated" : "Create New Password"}
+      subtitle={
+        success
+          ? "Your administrator password has been reset."
+          : "Choose a strong password of at least 6 characters."
+      }
+      backTo={{ label: "Back to Sign In", to: "/admin/login" }}
+    >
+      <div className="rounded-2xl border border-border bg-card p-6 sm:p-7 shadow-xs">
+        {success ? (
+          <div className="space-y-5 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-success/30 bg-success/12 text-success">
+              <CheckCircle2 className="h-6 w-6" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Redirecting to the sign-in screen automatically…
+            </p>
+            <Button asChild className="w-full h-11 font-semibold">
+              <Link to="/admin/login">Sign In Now</Link>
+            </Button>
           </div>
-          <h1 className="text-3xl font-black tracking-tighter text-foreground">Set New Password</h1>
-          <p className="text-muted-foreground">Choose a strong password for your admin account.</p>
-        </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            {formError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-destructive"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
 
-        <form onSubmit={handleSubmit} className="bg-card border border-border p-8 rounded-2xl shadow-xl space-y-6">
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground ml-1">New Password</label>
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="reset-new-password"
+                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+              >
+                New Password
+              </Label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input 
-                  type="password" 
-                  placeholder="Min 6 characters" 
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="reset-new-password"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="Minimum 6 characters"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="pl-10 h-11 bg-background border-border"
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setFormError(null);
+                  }}
+                  autoComplete="new-password"
+                  className="pl-10 pr-10 h-11"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground rounded p-0.5"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground ml-1">Confirm Password</label>
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="reset-confirm-password"
+                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+              >
+                Confirm Password
+              </Label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input 
-                  type="password" 
-                  placeholder="Re-type password" 
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="reset-confirm-password"
+                  type={showConfirm ? "text" : "password"}
+                  placeholder="Re-enter password"
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  className="pl-10 h-11 bg-background border-border"
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    setFormError(null);
+                  }}
+                  autoComplete="new-password"
+                  className="pl-10 pr-10 h-11"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm((prev) => !prev)}
+                  aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground rounded p-0.5"
+                >
+                  {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
             </div>
-          </div>
 
-          {password && confirmPassword && password !== confirmPassword && (
-            <div className="flex items-center gap-2 text-destructive text-[11px] font-semibold bg-destructive/5 p-2 rounded-lg border border-destructive/10">
-              <AlertCircle className="w-3 h-3" /> Passwords don't match
-            </div>
-          )}
+            {passwordsMismatch && (
+              <p role="alert" className="text-xs font-medium text-destructive flex items-center gap-1.5">
+                <AlertCircle className="h-3.5 w-3.5" />
+                Passwords do not match.
+              </p>
+            )}
 
-          <Button 
-            type="submit"
-            disabled={loading || !password || password !== confirmPassword} 
-            className="w-full h-12 bg-gradient-turf text-primary-foreground font-bold shadow-lg shadow-primary/20"
-          >
-            {loading ? "Updating..." : "Update Password"}
-          </Button>
-        </form>
-
-        <div className="text-center">
-          <Link to="/admin/login" className="text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2">
-            <ArrowLeft className="w-3 h-3" /> Back to Login
-          </Link>
-        </div>
-      </motion.div>
-    </div>
+            <Button
+              type="submit"
+              disabled={loading || !password || passwordsMismatch}
+              className="w-full h-11 font-semibold"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Updating Password…
+                </>
+              ) : (
+                "Update Password"
+              )}
+            </Button>
+          </form>
+        )}
+      </div>
+    </AuthSplitShell>
   );
 }

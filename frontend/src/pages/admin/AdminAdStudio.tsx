@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import api from "@/lib/api";
 import logoImage from "@/assets/logo.png";
 import BookingQrStudio from "@/components/admin/BookingQrStudio";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 export default function AdminAdStudio() {
   const [studioTab, setStudioTab] = useState<"slots" | "qr">("slots");
@@ -96,22 +97,18 @@ export default function AdminAdStudio() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-heading font-bold flex items-center gap-2">
-            <Megaphone className="w-8 h-8 text-primary" /> Ad Studio
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm lg:text-base">
-            Generate sporty Instagram Story ads, WhatsApp Status graphics, and printable Booking QR posters.
-          </p>
-        </div>
-        {studioTab === "slots" && (
-          <Button onClick={handleDownload} disabled={isGenerating || slots.length === 0} className="bg-gradient-turf text-primary-foreground font-bold h-12 px-6 shadow-turf hover:opacity-90 transition-all rounded-full w-full sm:w-auto">
-            {isGenerating ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Download className="w-5 h-5 mr-2" />}
-            Download Story (PNG)
-          </Button>
-        )}
-      </div>
+      <AdminPageHeader
+        title="Ad Studio"
+        description="Generate sporty Instagram Story ads, WhatsApp Status graphics, and printable Booking QR posters."
+        actions={
+          studioTab === "slots" ? (
+            <Button onClick={handleDownload} disabled={isGenerating || slots.length === 0} size="sm" className="w-full sm:w-auto">
+              {isGenerating ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Download className="w-4 h-4 mr-1.5" />}
+              Download Story (PNG)
+            </Button>
+          ) : undefined
+        }
+      />
 
       {/* Studio Mode Tabs */}
       <div className="flex gap-2 items-center bg-card p-1.5 rounded-2xl border border-border w-fit">

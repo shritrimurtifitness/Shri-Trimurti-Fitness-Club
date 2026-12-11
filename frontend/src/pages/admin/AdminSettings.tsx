@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { useSocket } from "@/hooks/useSocket";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -424,14 +425,18 @@ export default function AdminSettings() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto animate-in fade-in duration-500">
+    <div className="max-w-5xl mx-auto space-y-6">
+      <AdminPageHeader
+        title="Settings Hub"
+        description="Manage administrator profile, arena details, UPI configuration, loyalty rules, and database backups."
+      />
       <div className="flex flex-col lg:flex-row gap-6">
 
         {/* Profile Sidebar - sticky on desktop, horizontal card on mobile */}
         <div className="w-full lg:w-64 shrink-0">
           <div className="lg:sticky lg:top-6 space-y-4">
-            <div className="bg-card border border-border rounded-2xl p-5 text-center">
-              <div className="w-16 h-16 rounded-full bg-gradient-turf flex items-center justify-center mx-auto mb-3 text-primary-foreground text-2xl font-bold">
+            <div className="bg-card border border-border rounded-xl p-5 text-center">
+              <div className="w-14 h-14 rounded-full bg-primary/15 border border-primary/25 flex items-center justify-center mx-auto mb-3 text-primary text-xl font-bold">
                 {name[0]}
               </div>
               <h3 className="font-heading font-bold text-lg">{name}</h3>
@@ -590,7 +595,7 @@ export default function AdminSettings() {
                       type="button"
                       onClick={handleEnableBiometrics}
                       disabled={enrollingBiometric}
-                      className="bg-gradient-turf text-primary-foreground font-bold shrink-0 gap-2"
+                      className="shrink-0 gap-2"
                     >
                       {enrollingBiometric ? <Loader2 className="w-4 h-4 animate-spin" /> : <Fingerprint className="w-4 h-4" />}
                       {enrollingBiometric ? "Waiting for Sensor..." : "Enable on This Device"}
@@ -721,8 +726,8 @@ export default function AdminSettings() {
                       <div className="flex items-center gap-2">
                         <h4 className="font-heading font-bold text-sm sm:text-base text-foreground">Landing Page Testimonials</h4>
                         {showTestimonials ? (
-                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-bold text-emerald-400">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-bold text-emerald-500">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                             Live
                           </span>
                         ) : (
@@ -761,8 +766,8 @@ export default function AdminSettings() {
                       <div className="flex items-center gap-2">
                         <h4 className="font-heading font-bold text-sm sm:text-base text-foreground">Landing Page Google Map</h4>
                         {showLocationMap ? (
-                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-bold text-emerald-400">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-bold text-emerald-500">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                             Live
                           </span>
                         ) : (
@@ -936,7 +941,7 @@ export default function AdminSettings() {
                   <Button
                     onClick={handleSaveContact}
                     disabled={savingContact}
-                    className="bg-gradient-turf text-primary-foreground font-bold shadow-turf px-6"
+                    className="px-6"
                   >
                     {savingContact ? "Saving..." : "Save UPI Settings"}
                   </Button>

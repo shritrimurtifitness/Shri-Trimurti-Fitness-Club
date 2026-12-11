@@ -28,6 +28,7 @@ import {
 import api from "@/lib/api";
 import { toast } from "sonner";
 import { useSocket } from "@/hooks/useSocket";
+import { AdminPageHeader, AdminStatusPill } from "@/components/admin/AdminPrimitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -269,29 +270,13 @@ export default function AdminGate() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
-      {/* Top Banner / Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-card via-card to-card/70 p-5 sm:p-6 rounded-2xl border border-border shadow-sm">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-primary/10 text-primary shrink-0">
-              <DoorClosed className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                Smart Gate Access Hub
-              </h1>
-              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                Control automated turnstiles, tune early check-in buffers, and monitor live scans.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 self-start md:self-auto">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            Gateway Online
-          </div>
+      <AdminPageHeader
+        title="Gate Security & Access"
+        description="Control automated turnstiles, early check-in buffers, and monitor live scans."
+        badge={
+          <AdminStatusPill status="confirmed" label="Gateway Online" />
+        }
+        actions={
           <Button
             variant="outline"
             size="sm"
@@ -302,8 +287,8 @@ export default function AdminGate() {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Hero Remote Gate Unlock Card */}
       <Card className="border-primary/20 shadow-sm relative overflow-hidden bg-gradient-to-br from-card via-card to-primary/5">
@@ -327,7 +312,7 @@ export default function AdminGate() {
           </div>
           <div className="flex items-center gap-2">
             {activeCountdown > 0 && (
-              <Badge className="bg-emerald-500/20 text-emerald-500 border-emerald-500/30 text-[10px] animate-pulse">
+              <Badge className="bg-emerald-500/20 text-emerald-500 border-emerald-500/30 text-[10px]">
                 Open ({activeCountdown}s)
               </Badge>
             )}
@@ -379,7 +364,7 @@ export default function AdminGate() {
                 disabled={unlocking || activeCountdown > 0}
                 className={`font-bold transition-all px-5 sm:px-6 shadow-md h-10 sm:h-11 text-xs sm:text-sm ${
                   activeCountdown > 0
-                    ? "bg-emerald-600 hover:bg-emerald-600 text-white animate-pulse"
+                    ? "bg-emerald-600 hover:bg-emerald-600 text-white"
                     : "bg-primary hover:bg-primary/90 text-primary-foreground"
                 }`}
               >
@@ -406,7 +391,7 @@ export default function AdminGate() {
                 className="mt-4 pt-4 border-t border-border flex items-center justify-between text-xs font-semibold text-emerald-600 dark:text-emerald-400"
               >
                 <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                   EM Lock Power Cut: Gate is unlocked for player walk-through.
                 </div>
                 <div>Auto-locking in {activeCountdown}s</div>
@@ -557,19 +542,21 @@ export default function AdminGate() {
           {/* Card Body: Collapsible on mobile, always visible on desktop */}
           <div className={`${isHardwareOpenMobile ? "block" : "hidden md:block"} p-4 sm:p-6 pt-2 md:pt-4 border-t border-border/50 md:border-t-0 space-y-4`}>
             <div className="space-y-1.5">
-              <Label className="text-xs sm:text-sm font-semibold">Gate Secret Key (X-Gate-Key)</Label>
+              <Label htmlFor="gate-secret-key" className="text-xs sm:text-sm font-semibold">Gate Secret Key (X-Gate-Key)</Label>
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
                   <Input
+                    id="gate-secret-key"
                     type={showKey ? "text" : "password"}
                     value={config.secretKey}
                     onChange={(e) => setConfig({ ...config, secretKey: e.target.value })}
-                    className="font-mono text-xs pr-9 h-9"
+                    className="font-mono text-xs pr-10 h-9"
                   />
                   <button
                     type="button"
                     onClick={() => setShowKey(!showKey)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label={showKey ? "Hide gate secret key" : "Show gate secret key"}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:text-foreground"
                   >
                     {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>

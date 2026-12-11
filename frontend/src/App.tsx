@@ -41,7 +41,6 @@ import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
 import NotFound from "./pages/NotFound";
 import ScrollToTop from "./components/ScrollToTop";
-import { CursorGlow } from "./components/CursorGlow";
 
 const queryClient = new QueryClient();
 
@@ -70,7 +69,6 @@ const App = () => (
       <TooltipProvider>
         <Toaster />
         <Sonner />
-        <CursorGlow />
         <BrowserRouter>
           <ScrollToTop />
           <Routes>

@@ -1,180 +1,212 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Menu, X, Phone, MessageCircle } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { Menu, X, Phone, MessageCircle, Sun, Moon, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/components/ThemeProvider";
 import logoImage from "@/assets/logo.png";
-import api from "@/lib/api";
-import SportsThemeToggle from "@/components/SportsThemeToggle";
+import { useContactSettings } from "@/hooks/useArenaData";
+import { cn } from "@/lib/utils";
 
 const navLinks = [
   { name: "Home", path: "/", hash: "" },
-  { name: "Tournaments", path: "/#tournaments", hash: "tournaments" },
   { name: "Facilities", path: "/#facilities", hash: "facilities" },
+  { name: "Tournaments", path: "/#tournaments", hash: "tournaments" },
   { name: "Pricing", path: "/#pricing", hash: "pricing" },
-  { name: "FAQs", path: "/#faq", hash: "faq" },
   { name: "Contact", path: "/#contact-section", hash: "contact-section" },
+  { name: "My Bookings", path: "/my-bookings", hash: "" },
 ];
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
-  const [phone, setPhone] = useState("+919595153006");
+  const { data: settings } = useContactSettings();
+  const phone = settings?.phone || "+919595153006";
   const location = useLocation();
   const { theme, toggleTheme } = useTheme();
 
+  // Close mobile/tablet drawer automatically on route or hash navigation
   useEffect(() => {
-    api.get("/settings/contact")
-      .then((res) => {
-        if (res.data?.phone) setPhone(res.data.phone);
-      })
-      .catch(() => {});
-  }, []);
+    setIsOpen(false);
+  }, [location.pathname, location.hash]);
 
   const cleanPhone = phone.replace(/[^0-9]/g, "");
+  const isDark = theme === "dark";
 
-  const isLinkActive = (link: typeof navLinks[0]) => {
+  const isLinkActive = (link: (typeof navLinks)[0]) => {
     if (link.hash) {
       return location.pathname === "/" && location.hash === `#${link.hash}`;
     }
-    return location.pathname === link.path && !location.hash;
+    if (link.path === "/") {
+      return location.pathname === "/" && !location.hash;
+    }
+    return location.pathname === link.path;
   };
 
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 bg-white/70 dark:bg-black/60 backdrop-blur-xl border-b border-zinc-200/80 dark:border-white/10 transition-colors">
-      <div className="container mx-auto px-4 lg:px-8">
-        <div className="flex items-center justify-between h-16 lg:h-20">
-          {/* Logo & Brand */}
-          <Link to="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0">
+    <header className="fixed top-0 left-0 right-0 z-50 border-b border-border bg-background/95 transition-colors">
+      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+        <div className="flex h-16 lg:h-[72px] items-center justify-between gap-2 sm:gap-4">
+          {/* Brand Logo + Wordmark */}
+          <Link
+            to="/"
+            className="flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+          >
             <img
               src={logoImage}
-              alt="SHRI TRIMURTI FITNESS CLUB logo"
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover ring-2 ring-[#39FF14]/50 shadow-turf shrink-0"
+              alt="Shri Trimurti Fitness Club crest"
+              className="h-8 w-8 sm:h-10 sm:w-10 object-contain shrink-0"
             />
-            <span className="font-heading font-extrabold text-sm sm:text-xl text-zinc-900 dark:text-white tracking-tight whitespace-nowrap">
-              <span className="hidden sm:inline">Shri Trimurti Fitness </span>
-              <span className="sm:hidden">Trimurti </span>
-              <span className="text-gradient-turf">Club</span>
-            </span>
+            <div className="flex flex-col leading-none min-w-0">
+              <span className="font-heading text-[13px] sm:text-base font-bold tracking-tight text-foreground truncate">
+                Shri Trimurti
+              </span>
+              <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground hidden sm:block">
+                Sports Arena
+              </span>
+            </div>
           </Link>
 
-          {/* Desktop Nav Links */}
-          <div className="hidden md:flex items-center gap-1">
-            {navLinks.map((link) => (
-              <Link
-                key={link.name}
-                to={link.path}
-                className={`px-3.5 py-2 rounded-lg text-sm font-medium transition-all ${
-                  isLinkActive(link)
-                    ? "text-emerald-600 bg-emerald-50 dark:text-[#39FF14] dark:bg-[#39FF14]/15 font-semibold"
-                    : "text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10"
-                }`}
-              >
-                {link.name}
-              </Link>
-            ))}
-          </div>
+          {/* Desktop Navigation (>= 1024px to prevent tablet overflow) */}
+          <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-1">
+            {navLinks.map((link) => {
+              const active = isLinkActive(link);
+              return (
+                <Link
+                  key={link.name}
+                  to={link.path}
+                  className={cn(
+                    "relative px-3 py-2 text-sm font-medium transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    active
+                      ? "text-foreground font-semibold"
+                      : "text-muted-foreground hover:text-foreground hover:bg-accent/60",
+                  )}
+                >
+                  {link.name}
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0.5 left-3 right-3 h-0.5 bg-primary rounded-full"
+                    />
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
 
-          {/* Desktop Right CTAs */}
-          <div className="hidden md:flex items-center gap-3">
+          {/* Desktop Actions */}
+          <div className="hidden lg:flex items-center gap-2.5 shrink-0">
             <a
-              href={`https://wa.me/${cleanPhone}?text=Hi%20Shri%20Trimurti%20Fitness%20Club,%20I%20would%20like%20to%20inquire%20about%20turf%20booking.`}
+              href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+                "Hi Shri Trimurti Fitness Club, I would like to inquire about turf booking.",
+              )}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:text-emerald-500 dark:hover:text-[#39FF14] hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+              aria-label="Chat on WhatsApp"
               title="Chat on WhatsApp"
-              aria-label="WhatsApp"
+              className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <MessageCircle className="w-5 h-5 text-emerald-500" />
+              <MessageCircle className="h-4 w-4" />
             </a>
-
-            <SportsThemeToggle />
-
-            <Link to="/book">
-              <Button size="sm" className="bg-gradient-turf text-primary-foreground font-bold shadow-turf hover:opacity-95 transition-opacity px-5">
-                Book Now
-              </Button>
-            </Link>
-          </div>
-
-          {/* Mobile Right Quick Actions */}
-          <div className="flex md:hidden items-center gap-1 sm:gap-1.5 shrink-0">
-            <a
-              href={`tel:${phone}`}
-              aria-label="Call arena"
-              className="hidden sm:flex w-8 h-8 rounded-lg items-center justify-center text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-            >
-              <Phone className="w-4 h-4 text-emerald-500" />
-            </a>
-
-            <a
-              href={`https://wa.me/${cleanPhone}?text=Hi,%20I%20want%20to%20book%20a%20turf%20slot.`}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="WhatsApp arena"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-emerald-500 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
-            >
-              <MessageCircle className="w-4 h-4" />
-            </a>
-
-            <SportsThemeToggle size="sm" />
 
             <button
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-900 dark:text-white ml-0.5"
-              onClick={() => setIsOpen(!isOpen)}
-              aria-label="Toggle menu"
+              type="button"
+              onClick={(e) => toggleTheme(e)}
+              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+              title={isDark ? "Switch to Daylight mode" : "Switch to Floodlit Dark mode"}
+              className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {isOpen ? <X size={20} /> : <Menu size={20} />}
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <Button asChild size="sm" className="px-5 font-semibold">
+              <Link to="/book">Book Now</Link>
+            </Button>
+          </div>
+
+          {/* Mobile & Tablet Quick Actions (< 1024px) */}
+          <div className="flex lg:hidden items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={(e) => toggleTheme(e)}
+              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+              className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <Button asChild size="sm" className="h-9 px-2.5 sm:px-3.5 text-xs sm:text-sm font-semibold">
+              <Link to="/book">Book Now</Link>
+            </Button>
+
+            <button
+              type="button"
+              onClick={() => setIsOpen((prev) => !prev)}
+              aria-expanded={isOpen}
+              aria-controls="mobile-navigation-drawer"
+              aria-label={isOpen ? "Close navigation menu" : "Open navigation menu"}
+              className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {isOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Mobile Drawer */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.18, ease: "easeOut" }}
-            className="md:hidden bg-card/95 backdrop-blur-xl border-t border-border shadow-2xl"
-          >
-            <div className="container mx-auto px-4 py-4 space-y-1.5">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.name}
-                  to={link.path}
-                  onClick={() => setIsOpen(false)}
-                  className={`block px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                    isLinkActive(link)
-                      ? "text-emerald-500 bg-emerald-500/10 font-semibold"
-                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
-                  }`}
-                >
-                  {link.name}
-                </Link>
-              ))}
+      {/* Mobile & Tablet Navigation Drawer */}
+      {isOpen && (
+        <div
+          id="mobile-navigation-drawer"
+          className="lg:hidden border-t border-border bg-background shadow-elevated max-h-[calc(100dvh-4rem)] overflow-y-auto animate-in fade-in-0 slide-in-from-top-1 duration-200 ease-out"
+        >
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 py-4 space-y-4">
+            <nav aria-label="Mobile navigation" className="divide-y divide-border/60">
+              {navLinks.map((link) => {
+                const active = isLinkActive(link);
+                return (
+                  <Link
+                    key={link.name}
+                    to={link.path}
+                    onClick={() => setIsOpen(false)}
+                    className={cn(
+                      "flex min-h-[44px] items-center justify-between py-2.5 text-sm font-medium transition-colors",
+                      active ? "text-primary font-semibold" : "text-foreground hover:text-primary",
+                    )}
+                  >
+                    <span>{link.name}</span>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </Link>
+                );
+              })}
+            </nav>
 
-              <Link
-                to="/my-bookings"
-                onClick={() => setIsOpen(false)}
-                className="block px-4 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <a
+                href={`tel:${phone}`}
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
               >
-                My Bookings
-              </Link>
-
-              <div className="pt-3 pb-1">
-                <Link to="/book" onClick={() => setIsOpen(false)}>
-                  <Button size="lg" className="w-full bg-gradient-turf text-primary-foreground font-bold shadow-turf">
-                    Book Slot Now
-                  </Button>
-                </Link>
-              </div>
+                <Phone className="h-4 w-4 text-primary" />
+                <span>Call Desk</span>
+              </a>
+              <a
+                href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+                  "Hi Shri Trimurti Fitness Club, I want to book a turf slot.",
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+              >
+                <MessageCircle className="h-4 w-4 text-primary" />
+                <span>WhatsApp</span>
+              </a>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </nav>
+
+            <Button asChild size="lg" className="w-full font-semibold">
+              <Link to="/book" onClick={() => setIsOpen(false)}>
+                Book Your Turf
+              </Link>
+            </Button>
+          </div>
+        </div>
+      )}
+    </header>
   );
 }

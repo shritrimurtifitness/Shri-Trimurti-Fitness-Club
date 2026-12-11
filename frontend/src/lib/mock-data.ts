@@ -52,30 +52,3 @@ export const facilityLabels: Record<string, string> = new Proxy(knownLabels, {
     return getFacilityLabel(prop);
   }
 });
-
-
-
-export const revenueData = [
-  { name: "Mon", cricket: 12400, football: 8200 },
-  { name: "Tue", cricket: 9800, football: 7400 },
-  { name: "Wed", cricket: 11200, football: 8900 },
-  { name: "Thu", cricket: 13600, football: 9500 },
-  { name: "Fri", cricket: 18200, football: 14000 },
-  { name: "Sat", cricket: 24400, football: 19800 },
-  { name: "Sun", cricket: 21800, football: 17600 },
-];
-
-export const peakHoursData = [
-  { hour: "6AM", bookings: 3 },
-  { hour: "8AM", bookings: 5 },
-  { hour: "10AM", bookings: 6 },
-  { hour: "12PM", bookings: 4 },
-  { hour: "2PM", bookings: 5 },
-  { hour: "4PM", bookings: 8 },
-  { hour: "5PM", bookings: 11 },
-  { hour: "6PM", bookings: 16 },
-  { hour: "7PM", bookings: 19 },
-  { hour: "8PM", bookings: 15 },
-  { hour: "9PM", bookings: 12 },
-  { hour: "10PM", bookings: 7 },
-];

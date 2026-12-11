@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 type CalendarView = "day" | "week" | "month";
 
@@ -478,17 +479,29 @@ export default function AdminCalendar() {
 
   return (
     <div className="space-y-5">
+      <AdminPageHeader
+        title="Schedule Calendar"
+        description="Inspect bookings across Day, Week, and Month views."
+        actions={
+          <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Confirmed</span>
+            <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" /> Pending</span>
+            <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-slate-500" /> Completed</span>
+          </div>
+        }
+      />
+
       {/* ===== TOOLBAR ===== */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-card border border-border rounded-xl p-4">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-card border border-border rounded-xl p-3.5">
         <div className="flex items-center gap-3">
           <Button variant="outline" size="sm" onClick={goToday} className="text-xs font-semibold">
             Today
           </Button>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="sm" onClick={goPrev} className="h-8 w-8 p-0">
+            <Button variant="ghost" size="sm" onClick={goPrev} className="h-8 w-8 p-0" aria-label="Previous period">
               <ChevronLeft className="w-4 h-4" />
             </Button>
-            <Button variant="ghost" size="sm" onClick={goNext} className="h-8 w-8 p-0">
+            <Button variant="ghost" size="sm" onClick={goNext} className="h-8 w-8 p-0" aria-label="Next period">
               <ChevronRight className="w-4 h-4" />
             </Button>
           </div>

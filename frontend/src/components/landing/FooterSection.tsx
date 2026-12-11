@@ -1,14 +1,14 @@
-import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { MapPin, Phone, Mail, Clock, MessageCircle, Heart, Sparkles } from "lucide-react";
+import { MapPin, Phone, Mail, Clock, MessageCircle } from "lucide-react";
 import logoImage from "@/assets/logo.png";
-import api from "@/lib/api";
+import { useContactSettings, useFacilities, deriveArenaHours } from "@/hooks/useArenaData";
 
 const FacebookIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
     <path d="M22 12a10 10 0 1 0-11.6 9.9v-7H8v-3h2.4V9.4c0-2.4 1.4-3.7 3.6-3.7 1 0 2.1.2 2.1.2v2.3h-1.2c-1.2 0-1.5.7-1.5 1.5V12h2.6l-.4 3h-2.2v7A10 10 0 0 0 22 12Z" />
   </svg>
 );
+
 const InstagramIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg
     viewBox="0 0 24 24"
@@ -24,79 +24,77 @@ const InstagramIcon = (props: React.SVGProps<SVGSVGElement>) => (
     <circle cx="17.5" cy="6.5" r="1" fill="currentColor" />
   </svg>
 );
+
 const TwitterIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
     <path d="M18.244 2H21l-6.52 7.45L22 22h-6.79l-4.78-6.17L4.8 22H2l7.05-8.05L2 2h6.91l4.32 5.71L18.244 2Zm-2.38 18h1.83L8.27 4H6.32l9.544 16Z" />
   </svg>
 );
 
-interface ContactInfo {
-  address: string;
-  phone: string;
-  email: string;
-  working_hours: string;
-  facebook_url?: string;
-  instagram_url?: string;
-  twitter_url?: string;
-}
-
 export default function FooterSection() {
-  const [contact, setContact] = useState<ContactInfo>({
-    address: "Near Yashwant Bank, Kuditre Factory , Koparde",
-    phone: "+91 9595153006",
-    email: "shritrimurtifitness@gmail.com",
-    working_hours: "Mon–Sun: 6:00 AM – 12:00 AM",
-    facebook_url: "",
-    instagram_url: "",
-    twitter_url: "",
-  });
+  const { data: settings } = useContactSettings();
+  const { data: facilities = [] } = useFacilities();
 
-  useEffect(() => {
-    api.get("/settings/contact")
-      .then((res) => {
-        if (res.data) setContact((prev) => ({ ...prev, ...res.data }));
-      })
-      .catch(() => {});
-  }, []);
-
-  const cleanPhone = contact.phone.replace(/[^0-9]/g, "") || "919595153006";
+  const address = settings?.address || "Near Yashwant Bank, Kuditre Factory, Koparde";
+  const phone = settings?.phone || "+91 9595153006";
+  const email = settings?.email || "shritrimurtifitness@gmail.com";
+  const hours = deriveArenaHours(facilities, settings);
+  const cleanPhone = phone.replace(/[^0-9]/g, "") || "919595153006";
 
   const socials = [
-    { icon: FacebookIcon, url: contact.facebook_url, label: "Facebook" },
-    { icon: InstagramIcon, url: contact.instagram_url, label: "Instagram" },
-    { icon: TwitterIcon, url: contact.twitter_url, label: "Twitter" },
+    { icon: FacebookIcon, url: settings?.facebook_url, label: "Facebook" },
+    { icon: InstagramIcon, url: settings?.instagram_url, label: "Instagram" },
+    { icon: TwitterIcon, url: settings?.twitter_url, label: "Twitter" },
   ].filter((s) => s.url);
 
+  const sportsLinks =
+    facilities.length > 0
+      ? facilities.map((f) => ({
+          name: `${f.name} Turf`,
+          path: `/book?facility=${f.facility_type}`,
+        }))
+      : [
+          { name: "Cricket Turf", path: "/book?facility=cricket" },
+          { name: "Football Turf", path: "/book?facility=football" },
+        ];
+
   return (
-    <footer id="footer" className="py-16 bg-card border-t border-border">
-      <div className="container mx-auto px-4 lg:px-8">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10 mb-12">
-          {/* Brand Info */}
-          <div className="col-span-2 lg:col-span-1">
-            <Link to="/" className="flex items-center gap-2.5 mb-4">
+    <footer id="footer" className="bg-[#101512] text-white border-t border-white/10">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+        <div className="grid grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10 mb-10">
+          {/* Brand */}
+          <div className="col-span-2 lg:col-span-4 space-y-4">
+            <Link to="/" className="inline-flex items-center gap-3">
               <img
                 src={logoImage}
-                alt="SHRI TRIMURTI FITNESS CLUB logo"
-                className="w-10 h-10 rounded-full object-cover ring-2 ring-[#39FF14]/40"
+                alt="Shri Trimurti Fitness Club crest"
+                className="h-10 w-10 object-contain shrink-0"
               />
-              <span className="font-heading font-extrabold text-lg text-foreground">
-                Shri Trimurti <span className="text-gradient-turf">Fitness Club</span>
-              </span>
+              <div>
+                <p className="font-heading text-base font-bold text-white leading-tight">
+                  Shri Trimurti Fitness Club
+                </p>
+                <p className="text-[11px] uppercase tracking-[0.12em] text-white/60">
+                  Koparde, Kolhapur
+                </p>
+              </div>
             </Link>
-            <p className="text-sm text-muted-foreground leading-relaxed mb-5">
-              Koparde’s premier sports destination featuring high-grade Cricket Turf and Championship Football Turf with floodlights.
+            <p className="text-sm text-white/70 leading-relaxed max-w-sm">
+              Floodlit synthetic turf arena for box cricket, 8-a-side football, and evening team
+              sports in Koparde.
             </p>
             <div className="flex items-center gap-2">
               <a
-                href={`https://wa.me/${cleanPhone}?text=Hi%20Shri%20Trimurti%20Fitness%20Club`}
+                href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+                  "Hi Shri Trimurti Fitness Club, I have a question.",
+                )}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="WhatsApp"
-                className="w-9 h-9 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors"
+                className="flex h-9 w-9 items-center justify-center rounded-md border border-white/15 bg-white/5 text-white/80 hover:bg-white/15 hover:text-white transition-colors"
               >
-                <MessageCircle className="w-4 h-4" />
+                <MessageCircle className="h-4 w-4" />
               </a>
-
               {socials.map(({ icon: Icon, url, label }) => (
                 <a
                   key={label}
@@ -104,34 +102,34 @@ export default function FooterSection() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={label}
-                  className="w-9 h-9 rounded-full bg-muted border border-border flex items-center justify-center text-muted-foreground hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors"
+                  className="flex h-9 w-9 items-center justify-center rounded-md border border-white/15 bg-white/5 text-white/80 hover:bg-white/15 hover:text-white transition-colors"
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="h-4 w-4" />
                 </a>
               ))}
             </div>
           </div>
 
-          {/* Quick Links */}
-          <div className="col-span-1">
-            <h4 className="font-heading font-bold text-foreground mb-4 text-sm uppercase tracking-wider">
-              Quick Links
+          {/* Navigate */}
+          <div className="col-span-1 lg:col-span-2">
+            <h4 className="font-heading text-xs font-semibold uppercase tracking-wider text-white/60 mb-3.5">
+              Navigate
             </h4>
-            <ul className="space-y-2.5">
+            <ul className="space-y-0.5 text-sm">
               {[
                 { name: "Home", path: "/" },
                 { name: "Book Slot", path: "/book" },
-                { name: "Tournaments", path: "/#tournaments" },
+                { name: "My Bookings", path: "/my-bookings" },
                 { name: "Facilities", path: "/#facilities" },
-                { name: "Amenities", path: "/#features" },
                 { name: "Pricing", path: "/#pricing" },
+                { name: "Tournaments", path: "/#tournaments" },
                 { name: "FAQs", path: "/#faq" },
                 { name: "Contact", path: "/#contact-section" },
               ].map((link) => (
                 <li key={link.name}>
                   <Link
                     to={link.path}
-                    className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                    className="inline-flex min-h-[32px] items-center text-white/75 hover:text-lime transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime"
                   >
                     {link.name}
                   </Link>
@@ -140,96 +138,78 @@ export default function FooterSection() {
             </ul>
           </div>
 
-          {/* Our Sports */}
-          <div className="col-span-1">
-            <h4 className="font-heading font-bold text-foreground mb-4 text-sm uppercase tracking-wider">
-              Our Sports
+          {/* Sports */}
+          <div className="col-span-1 lg:col-span-3">
+            <h4 className="font-heading text-xs font-semibold uppercase tracking-wider text-white/60 mb-3.5">
+              Sports &amp; Booking
             </h4>
-            <ul className="space-y-2.5">
-              {[
-                { name: "Cricket Turf", path: "/book?facility=cricket" },
-                { name: "Football Turf", path: "/book?facility=football" },
-                { name: "Night Floodlit Matches", path: "/book" },
-                { name: "Tournaments & Leagues", path: "/#tournaments" },
-                { name: "Corporate Bookings", path: "/#contact-section" },
-              ].map((s) => (
-                <li key={s.name}>
+            <ul className="space-y-0.5 text-sm">
+              {sportsLinks.map((item) => (
+                <li key={item.name}>
                   <Link
-                    to={s.path}
-                    className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                    to={item.path}
+                    className="inline-flex min-h-[32px] items-center text-white/75 hover:text-lime transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime"
                   >
-                    {s.name}
+                    {item.name}
                   </Link>
                 </li>
               ))}
+              <li>
+                <Link to="/#tournaments" className="inline-flex min-h-[32px] items-center text-white/75 hover:text-lime transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime">
+                  Tournaments &amp; Leagues
+                </Link>
+              </li>
+              <li>
+                <Link to="/#contact-section" className="inline-flex min-h-[32px] items-center text-white/75 hover:text-lime transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime">
+                  Group &amp; Corporate Inquiries
+                </Link>
+              </li>
             </ul>
           </div>
 
-          {/* Contact Details */}
-          <div className="col-span-2 lg:col-span-1">
-            <h4 className="font-heading font-bold text-foreground mb-4 text-sm uppercase tracking-wider">
-              Arena Contact
+          {/* Venue Desk */}
+          <div className="col-span-2 lg:col-span-3">
+            <h4 className="font-heading text-xs font-semibold uppercase tracking-wider text-white/60 mb-3.5">
+              Arena Desk
             </h4>
-            <ul className="space-y-3">
-              {contact.address && (
-                <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                  <MapPin className="w-4 h-4 mt-0.5 text-primary flex-shrink-0" />
-                  <span>{contact.address}</span>
-                </li>
-              )}
-              {contact.phone && (
-                <li className="flex items-center gap-2.5 text-sm text-muted-foreground">
-                  <Phone className="w-4 h-4 text-primary flex-shrink-0" />
-                  <a href={`tel:${contact.phone}`} className="hover:text-primary transition-colors">
-                    {contact.phone}
-                  </a>
-                </li>
-              )}
-              {contact.email && (
-                <li className="flex items-center gap-2.5 text-sm text-muted-foreground">
-                  <Mail className="w-4 h-4 text-primary flex-shrink-0" />
-                  <a href={`mailto:${contact.email}`} className="hover:text-primary transition-colors break-all">
-                    {contact.email}
-                  </a>
-                </li>
-              )}
-              {contact.working_hours && (
-                <li className="flex items-center gap-2.5 text-sm text-muted-foreground">
-                  <Clock className="w-4 h-4 text-primary flex-shrink-0" />
-                  <span>{contact.working_hours}</span>
-                </li>
-              )}
+            <ul className="space-y-2 text-sm text-white/75">
+              <li className="flex items-start gap-2.5">
+                <MapPin className="h-4 w-4 text-lime shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{address}</span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <Phone className="h-4 w-4 text-lime shrink-0" aria-hidden="true" />
+                <a href={`tel:${phone}`} className="inline-flex min-h-[32px] items-center hover:text-lime transition-colors tabular-nums rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime">
+                  {phone}
+                </a>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <Mail className="h-4 w-4 text-lime shrink-0" aria-hidden="true" />
+                <a href={`mailto:${email}`} className="inline-flex min-h-[32px] items-center hover:text-lime transition-colors break-all rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime">
+                  {email}
+                </a>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <Clock className="h-4 w-4 text-lime shrink-0" aria-hidden="true" />
+                <span className="tabular-nums">{hours}</span>
+              </li>
             </ul>
           </div>
         </div>
 
-        <div className="border-t border-border pt-8 flex flex-col lg:flex-row items-center justify-between gap-5 text-xs text-muted-foreground">
-          {/* Copyright & Legal Links */}
-          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
-            <p>© {new Date().getFullYear()} SHRI TRIMURTI FITNESS CLUB. All rights reserved.</p>
-            <span className="hidden sm:inline text-muted-foreground/40">•</span>
-            <div className="flex items-center gap-3">
-              <Link to="/privacy" className="hover:text-primary transition-colors underline-offset-4 hover:underline">
-                Privacy Policy
-              </Link>
-              <span className="text-muted-foreground/40">•</span>
-              <Link to="/terms" className="hover:text-primary transition-colors underline-offset-4 hover:underline">
-                Terms of Service
-              </Link>
-            </div>
-          </div>
-
-          {/* Tagline & Option 2: Created by Harsh Pill Badge */}
-          <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4 text-center">
-            <p className="flex items-center justify-center gap-1.5">
-              <span>Crafted for sports lovers in Kolhapur & Nearby Areas</span>
-              <Heart className="w-3.5 h-3.5 text-emerald-500 fill-emerald-500 shrink-0" />
-            </p>
-
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-semibold text-[11px] shadow-sm tracking-wide select-none">
-              <Sparkles className="w-3 h-3 text-emerald-500 dark:text-emerald-400" />
-              <span>Created by Harsh</span>
-            </div>
+        {/* Bottom Legal Bar */}
+        <div className="border-t border-white/10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/60">
+          <p>© {new Date().getFullYear()} Shri Trimurti Fitness Club. All rights reserved.</p>
+          <div className="flex items-center gap-4">
+            <Link to="/privacy" className="inline-flex min-h-[32px] items-center hover:text-white transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime">
+              Privacy Policy
+            </Link>
+            <span aria-hidden="true" className="text-white/25">
+              ·
+            </span>
+            <Link to="/terms" className="inline-flex min-h-[32px] items-center hover:text-white transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime">
+              Terms of Service
+            </Link>
           </div>
         </div>
       </div>

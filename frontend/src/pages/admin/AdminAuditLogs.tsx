@@ -3,6 +3,7 @@ import { Shield, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import api from "@/lib/api";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 interface AuditLog {
   id: string;
@@ -45,9 +46,9 @@ export default function AdminAuditLogs() {
     setLoading(true);
     try {
       const res = await api.get(`/admin/audit-logs?page=${p}&limit=30`);
-      setLogs(res.data.logs);
-      setTotalPages(res.data.totalPages);
-      setTotal(res.data.total);
+      setLogs(Array.isArray(res.data?.logs) ? res.data.logs : []);
+      setTotalPages(res.data?.totalPages ?? 1);
+      setTotal(res.data?.total ?? 0);
       setPage(p);
     } catch {
       setLogs([]);
@@ -60,19 +61,15 @@ export default function AdminAuditLogs() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-heading font-bold flex items-center gap-2">
-            <Shield className="w-8 h-8 text-primary" /> Audit Logs
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm lg:text-base">
-            Track all administrative actions performed on this platform.
-          </p>
-        </div>
-        <Badge variant="outline" className="text-xs font-mono">
-          {total} total entries
-        </Badge>
-      </div>
+      <AdminPageHeader
+        title="Audit Logs"
+        description="Track administrative actions, role edits, and system updates."
+        badge={
+          <Badge variant="outline" className="text-xs font-mono tabular-nums">
+            {total} total entries
+          </Badge>
+        }
+      />
 
       {loading ? (
         <div className="p-12 text-center text-muted-foreground bg-card rounded-2xl border border-border">

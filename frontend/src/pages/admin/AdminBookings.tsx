@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import AdminWhatsAppModal from "@/components/AdminWhatsAppModal";
 import AdminCouponField, { type AppliedAdminCoupon } from "@/components/admin/AdminCouponField";
+import { AdminEmptyState, AdminPageHeader, AdminStatusPill } from "@/components/admin/AdminPrimitives";
 
 export default function AdminBookings() {
   const [bookings, setBookings] = useState<any[]>([]);
@@ -454,41 +455,50 @@ export default function AdminBookings() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-4">
+    <div className="space-y-5">
+      <AdminPageHeader
+        title="Bookings & UPI Verification"
+        description="Review online UPI payments, manage walk-in desk bookings, and handle reschedules."
+        actions={
+          <Button onClick={() => setShowModal(true)} size="sm" className="gap-1.5 font-semibold">
+            <Plus className="w-4 h-4" /> Book Slot
+          </Button>
+        }
+      />
+
+      <div className="flex flex-col gap-3">
         {pendingApprovalCount > 0 && (
-          <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-500">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-amber-500/20 flex items-center justify-center shrink-0 border border-amber-500/30">
-                <AlertCircle className="w-5 h-5 text-amber-500 animate-pulse" />
-              </div>
+          <div className="bg-warning/10 border border-warning/35 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-warning shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-bold text-foreground">
-                  {pendingApprovalCount} UPI Payment{pendingApprovalCount > 1 ? 's' : ''} Awaiting Admin Approval
+                <p className="text-sm font-semibold text-foreground">
+                  {pendingApprovalCount} UPI Payment{pendingApprovalCount > 1 ? 's' : ''} Awaiting Verification
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Customer submitted UPI Ref ID (last 4 digits). Verify against your bank/UPI app and approve.
+                  Match the customer&apos;s submitted UPI Ref ID against your bank/UPI app and approve or reject.
                 </p>
               </div>
             </div>
             <Button
               size="sm"
+              variant="outline"
               onClick={() => setPaymentFilter('needs_review')}
-              className="bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs shrink-0 self-end sm:self-auto"
+              className="bg-card font-semibold text-xs shrink-0 self-end sm:self-auto"
             >
               Review Pending ({pendingApprovalCount})
             </Button>
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row justify-between gap-3">
-          <div className="relative flex-1 sm:w-64 max-w-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1 sm:w-80 max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, UPI Ref ID, ID..." className="pl-10 bg-card border-border" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search player, phone, UTR, or ID…" className="pl-10 h-10 bg-card border-border" />
           </div>
-          <Button onClick={() => setShowModal(true)} className="bg-gradient-turf text-primary-foreground shadow-turf shrink-0">
-            <Plus className="w-4 h-4 mr-2" /> Book Slot
-          </Button>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            Showing <strong className="text-foreground">{filtered.length}</strong> booking{filtered.length === 1 ? '' : 's'}
+          </span>
         </div>
 
         {/* Mobile: Compact Dropdown Filters */}
@@ -511,7 +521,7 @@ export default function AdminBookings() {
                   setPaymentFilter('all');
                   setFacilityFilter('all');
                 }}
-                className="text-[11px] font-semibold text-primary hover:underline"
+                className="inline-flex min-h-[32px] items-center px-2 text-xs font-semibold text-primary hover:underline rounded"
               >
                 Reset all
               </button>
@@ -690,18 +700,9 @@ export default function AdminBookings() {
                 </td>
                 <td className="px-5 py-3">
                   {b.rawStatus === 'pending_verification' ? (
-                    <Badge variant="outline" className="bg-amber-500/10 text-amber-500 border-amber-500/30 font-bold animate-pulse inline-flex items-center gap-1">
-                      <Clock className="w-3 h-3" /> Verify UPI
-                    </Badge>
-                  ) : b.status === "rejected" ? (
-                    <Badge variant="destructive" className="font-bold">
-                      ✕ Rejected
-                    </Badge>
+                    <AdminStatusPill status="pending_verification" label="Verify UPI" />
                   ) : (
-                    <Badge variant={b.status === "completed" ? "default" : b.status === "confirmed" ? "default" : b.status === "cancelled" ? "destructive" : "secondary"}
-                      className={b.status === "completed" ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" : b.status === "confirmed" ? "bg-primary/10 text-primary border-primary/20" : ""}>
-                      {b.status === "completed" ? "✓ Completed" : b.status === "confirmed" ? "✓ Confirmed" : b.status}
-                    </Badge>
+                    <AdminStatusPill status={b.status} />
                   )}
                 </td>
                 <td className="px-5 py-3">
@@ -740,10 +741,11 @@ export default function AdminBookings() {
                           <button
                             type="button"
                             onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(b.utrNumber); toast.success('UPI Ref ID copied to clipboard'); }}
-                            className="text-amber-500 hover:text-amber-400 ml-0.5"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded text-amber-500 hover:text-amber-400 hover:bg-amber-500/10 ml-0.5"
                             title="Copy UPI Ref ID"
+                            aria-label={`Copy UPI Ref ID ${b.utrNumber}`}
                           >
-                            <Copy className="w-2.5 h-2.5" />
+                            <Copy className="w-3 h-3" />
                           </button>
                         </div>
                         {b.paymentMode === 'bank_sms' && (
@@ -827,7 +829,15 @@ export default function AdminBookings() {
             ))}
           </tbody>
         </table>
-        {filtered.length === 0 && <p className="text-center text-muted-foreground py-12">No bookings found</p>}
+        {filtered.length === 0 && (
+          <div className="p-6">
+            <AdminEmptyState
+              icon={Calendar}
+              title="No matching bookings"
+              description="Try adjusting your timeline, sport, or payment verification filters."
+            />
+          </div>
+        )}
       </div>
 
       <div className="lg:hidden grid gap-4">
@@ -854,18 +864,9 @@ export default function AdminBookings() {
                 </div>
               </div>
               {b.rawStatus === 'pending_verification' ? (
-                <Badge variant="outline" className="bg-amber-500/10 text-amber-500 border-amber-500/30 text-[10px] font-bold animate-pulse inline-flex items-center gap-1">
-                  <Clock className="w-3 h-3" /> VERIFY UPI
-                </Badge>
-              ) : b.status === "rejected" ? (
-                <Badge variant="destructive" className="text-[10px] font-bold">
-                  ✕ REJECTED
-                </Badge>
+                <AdminStatusPill status="pending_verification" label="Verify UPI" />
               ) : (
-                <Badge variant={b.status === "completed" ? "default" : b.status === "confirmed" ? "default" : b.status === "cancelled" ? "destructive" : "secondary"}
-                  className={`${b.status === "completed" ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" : b.status === "confirmed" ? "bg-primary/10 text-primary border-primary/20" : ""} text-[10px] font-bold`}>
-                  {b.status === "completed" ? "✓ Done" : b.status.toUpperCase()}
-                </Badge>
+                <AdminStatusPill status={b.status} />
               )}
             </div>
 
@@ -900,8 +901,9 @@ export default function AdminBookings() {
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(b.utrNumber); toast.success('UPI Ref ID copied'); }}
-                      className="text-amber-500 hover:text-amber-400 p-1"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded text-amber-500 hover:text-amber-400 hover:bg-amber-500/10"
                       title="Copy UPI Ref ID"
+                      aria-label={`Copy UPI Ref ID ${b.utrNumber}`}
                     >
                       <Copy className="w-3.5 h-3.5" />
                     </button>
@@ -1007,12 +1009,20 @@ export default function AdminBookings() {
             </div>
           </div>
         ))}
-        {filtered.length === 0 && <p className="text-center text-muted-foreground py-12">No bookings found</p>}
+        {filtered.length === 0 && (
+          <div className="p-6">
+            <AdminEmptyState
+              icon={Calendar}
+              title="No matching bookings"
+              description="Try adjusting your timeline, sport, or payment verification filters."
+            />
+          </div>
+        )}
       </div>
 
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-card border border-border rounded-xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden shadow-turf">
+          <div className="bg-card border border-border rounded-xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden shadow-lg">
             <div className="shrink-0 px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4 border-b border-border/60">
               <h3 className="font-heading font-semibold text-lg text-foreground">Create Manual Booking</h3>
             </div>
@@ -1230,7 +1240,7 @@ export default function AdminBookings() {
 
               <div className="shrink-0 flex gap-3 px-4 py-3 sm:px-6 sm:py-4 border-t border-border/60 bg-card">
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setShowModal(false)}>Cancel</Button>
-                <Button type="submit" className="flex-1 bg-gradient-turf text-primary-foreground font-semibold">Confirm Booking</Button>
+                <Button type="submit" className="flex-1 font-semibold">Confirm Booking</Button>
               </div>
             </form>
           </div>
@@ -1250,7 +1260,7 @@ export default function AdminBookings() {
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-3 sm:p-4 overflow-y-auto">
-            <div className="bg-card border border-border rounded-xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden shadow-turf">
+            <div className="bg-card border border-border rounded-xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden shadow-lg">
               <div className="shrink-0 px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4 border-b border-border/60">
                 <h3 className="font-heading font-semibold text-lg text-foreground flex items-center gap-2">
                   <Pencil className="w-4 h-4 text-primary" />
@@ -1434,7 +1444,7 @@ export default function AdminBookings() {
 
                 <div className="shrink-0 flex gap-3 px-4 py-3 sm:px-6 sm:py-4 border-t border-border/60 bg-card">
                   <Button type="button" variant="outline" className="flex-1" onClick={() => setEditTarget(null)}>Cancel</Button>
-                  <Button type="submit" disabled={savingEdit} className="flex-1 bg-gradient-turf text-primary-foreground font-semibold">
+                  <Button type="submit" disabled={savingEdit} className="flex-1 font-semibold">
                     {savingEdit ? "Saving..." : "Save Changes"}
                   </Button>
                 </div>
@@ -1490,7 +1500,7 @@ export default function AdminBookings() {
           )}
           <DialogFooter className="flex gap-2">
             <Button variant="outline" onClick={() => setPayOpen(false)} className="flex-1">Cancel</Button>
-            <Button onClick={handleCompletePayment} className="flex-1 bg-gradient-turf text-primary-foreground shadow-turf">
+            <Button onClick={handleCompletePayment} className="flex-1 font-semibold">
               Settle & Confirm
             </Button>
           </DialogFooter>

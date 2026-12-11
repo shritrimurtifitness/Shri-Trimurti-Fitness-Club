@@ -15,14 +15,12 @@ import {
   Smartphone, 
   QrCode,
   Clock,
-  Sparkles,
   Mail,
   Send,
   MessageSquare,
   MessageCircle,
   Phone,
   Lock,
-  Zap,
   PhoneCall
 } from "lucide-react";
 import { toast } from "sonner";
@@ -31,7 +29,6 @@ import { Tournament } from "./admin/AdminTournaments";
 import { getWhatsAppUrl, generateTournamentTeamShareMessage } from "@/lib/whatsapp";
 import { useSocket } from "@/hooks/useSocket";
 import { cn } from "@/lib/utils";
-import confetti from "canvas-confetti";
 
 interface Props {
   tournament: Tournament;
@@ -126,11 +123,10 @@ export default function TournamentRegistrationDialog({ tournament, isOpen, onClo
     if (phoneMatched || emailMatched) {
       setIsOtpVerified(true);
       setVerifiedChannel(data.channel || 'whatsapp');
-      try { confetti({ particleCount: 40, spread: 60, origin: { y: 0.6 } }); } catch {}
       toast.success(
         data.channel === 'whatsapp'
-          ? "🎉 Captain WhatsApp Mobile Verified Successfully!"
-          : "🎉 Captain Email Verified Successfully!"
+          ? "Captain WhatsApp Mobile Verified"
+          : "Captain Email Verified"
       );
     }
   });
@@ -202,8 +198,7 @@ export default function TournamentRegistrationDialog({ tournament, isOpen, onClo
 
       setIsOtpVerified(true);
       setVerifiedChannel(res.data.channel || verificationChannel);
-      try { confetti({ particleCount: 40, spread: 60, origin: { y: 0.6 } }); } catch {}
-      toast.success(res.data?.message || "Verified successfully!");
+      toast.success(res.data?.message || "Verified successfully");
     } catch (err: any) {
       console.error("Verify OTP error:", err);
       toast.error(err.response?.data?.error || "Invalid or expired OTP");
@@ -274,28 +269,28 @@ export default function TournamentRegistrationDialog({ tournament, isOpen, onClo
           </p>
 
           {/* Team Slot Held Guarantee */}
-          <div className="mb-4 p-3.5 rounded-xl bg-gradient-to-r from-amber-500/15 via-amber-500/5 to-transparent border-2 border-amber-500/30 text-left space-y-2">
+          <div className="mb-4 p-3.5 rounded-xl bg-warning/10 border border-warning/35 text-left space-y-2">
             <div className="flex items-start gap-2.5">
-              <div className="p-1.5 rounded-lg bg-amber-500/20 text-amber-400 shrink-0 mt-0.5">
+              <div className="p-1.5 rounded-lg bg-warning/15 text-warning shrink-0 mt-0.5">
                 <Lock className="w-4 h-4" />
               </div>
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2">
-                  <h4 className="font-heading font-bold text-xs text-amber-400">TEAM SLOT TEMPORARILY LOCKED</h4>
-                  <span className="text-[10px] font-bold text-amber-300 bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-500/30">
-                    Held 15 mins
+                  <h4 className="font-heading font-semibold text-xs text-foreground">Team Slot Temporarily Held</h4>
+                  <span className="text-[10px] font-semibold text-warning bg-warning/15 px-1.5 py-0.5 rounded border border-warning/30">
+                    15 min hold
                   </span>
                 </div>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Your team slot is held exclusively for you. <strong>No other team can take your spot</strong> while payment is being verified.
+                  Your team slot is held exclusively for your squad while UPI payment verification completes.
                 </p>
               </div>
             </div>
-            <div className="flex items-center justify-between pt-2 border-t border-amber-500/20 text-[11px]">
+            <div className="flex items-center justify-between pt-2 border-t border-warning/20 text-[11px]">
               <span className="text-muted-foreground flex items-center gap-1">
-                <Zap className="w-3 h-3 text-amber-400" /> Expected Verification:
+                <Clock className="w-3 h-3 text-warning" /> Expected Verification:
               </span>
-              <span className="font-bold text-amber-300">Usually 2 – 5 minutes</span>
+              <span className="font-semibold text-foreground">2 – 5 minutes</span>
             </div>
           </div>
 
@@ -373,7 +368,7 @@ export default function TournamentRegistrationDialog({ tournament, isOpen, onClo
                 });
                 window.open(getWhatsAppUrl(text), "_blank");
               }}
-              className="w-full h-11 text-sm font-bold bg-[#25D366] hover:bg-[#20bd5a] text-white shadow-lg flex items-center justify-center gap-2 transition-all hover:scale-[1.01]"
+              className="w-full h-11 text-sm font-semibold bg-[#1F9E4E] hover:bg-[#1A8842] text-white flex items-center justify-center gap-2 transition-colors duration-150"
             >
               <MessageSquare className="w-4 h-4 fill-white" /> Share Team Entry on WhatsApp
             </Button>
@@ -396,17 +391,14 @@ export default function TournamentRegistrationDialog({ tournament, isOpen, onClo
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !isSubmitting && onClose()}>
       <DialogContent className="sm:max-w-lg p-0 overflow-hidden border border-border/80">
-        <DialogHeader className="px-6 pt-6 pb-4 border-b border-border/50 bg-card">
+        <DialogHeader className="px-6 pt-6 pb-4 border-b border-border bg-card">
           <div className="flex items-center justify-between">
-            <DialogTitle className="flex items-center gap-2 text-xl font-heading font-black">
+            <DialogTitle className="flex items-center gap-2 text-xl font-heading font-bold">
               <Trophy className="w-5 h-5 text-primary" /> Register Team
             </DialogTitle>
-            {/* <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-              <Sparkles className="w-3 h-3" /> 0% Platform Fee
-            </span> */}
           </div>
           <p className="text-xs text-muted-foreground mt-1 truncate">
-            {tournament.name} • Entry Fee: <strong className="text-foreground">₹{tournament.entry_fee}</strong>
+            {tournament.name} · Entry Fee: <strong className="text-foreground">₹{tournament.entry_fee}</strong>
           </p>
         </DialogHeader>
 
@@ -414,13 +406,13 @@ export default function TournamentRegistrationDialog({ tournament, isOpen, onClo
           <form onSubmit={handleNextToPayment} className="p-6 space-y-4">
             <div className="space-y-3.5">
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Team Name</Label>
+                <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Team Name</Label>
                 <Input 
                   value={teamName} 
                   onChange={(e) => setTeamName(e.target.value)} 
                   required 
-                  placeholder="e.g. Phoenix Titans FC" 
-                  className="bg-muted/40 font-medium" 
+                  placeholder="e.g. Koparde XI" 
+                  className="bg-background font-medium" 
                 />
               </div>
 
@@ -599,7 +591,7 @@ export default function TournamentRegistrationDialog({ tournament, isOpen, onClo
                           href={waLink}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#25D366] hover:bg-[#20bd5a] text-black font-bold text-xs shadow-md transition-all hover:scale-[1.01]"
+                          className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#1F9E4E] hover:bg-[#1A8842] text-white font-semibold text-xs transition-colors duration-150"
                         >
                           <MessageCircle className="w-4 h-4 fill-current text-black" />
                           Verify on WhatsApp in 1 Tap
@@ -628,7 +620,7 @@ export default function TournamentRegistrationDialog({ tournament, isOpen, onClo
                       type="button"
                       onClick={handleVerifyOtp}
                       disabled={otpVerifying || otp.length < 4}
-                      className="bg-gradient-turf text-primary-foreground font-bold text-xs h-9 px-4 shrink-0"
+                      className="font-semibold text-xs h-9 px-4 shrink-0"
                     >
                       {otpVerifying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Verify Code"}
                     </Button>
@@ -661,7 +653,7 @@ export default function TournamentRegistrationDialog({ tournament, isOpen, onClo
             <Button 
               type="submit" 
               disabled={!teamName.trim() || !captainName.trim() || phone.replace(/\D/g, '').length < 10 || !isOtpVerified} 
-              className="w-full h-11 text-base font-bold bg-gradient-turf text-primary-foreground shadow-turf transition-all hover:opacity-95 disabled:opacity-50"
+              className="w-full h-11 text-sm font-semibold"
             >
               {!isOtpVerified ? "Verify Mobile or Email to Continue" : "Proceed to UPI Payment"} <ArrowRight className="w-4 h-4 ml-1.5" />
             </Button>
@@ -761,7 +753,7 @@ export default function TournamentRegistrationDialog({ tournament, isOpen, onClo
             <Button
               type="submit"
               disabled={isSubmitting || utrNumber.trim().length < (requiresFullUtr ? 10 : 4)}
-              className="w-full h-11 text-base font-bold bg-gradient-turf text-primary-foreground shadow-turf transition-all hover:opacity-95"
+              className="w-full h-11 text-sm font-semibold"
             >
               {isSubmitting ? (
                 <>

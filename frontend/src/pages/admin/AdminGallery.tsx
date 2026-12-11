@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 interface GalleryImage {
   id: string;
@@ -115,15 +116,15 @@ export default function AdminGallery() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="font-heading text-xl font-bold text-foreground">Gallery Manager</h2>
-          <p className="text-sm text-muted-foreground">Manage landing page images via Cloudinary</p>
-        </div>
-        <Button onClick={() => setIsOpen(true)} className="bg-gradient-turf text-primary-foreground shadow-turf">
-          <Plus className="w-4 h-4 mr-2" /> Add Media
-        </Button>
-      </div>
+      <AdminPageHeader
+        title="Gallery Manager"
+        description="Manage arena photos and promotional media served via Cloudinary."
+        actions={
+          <Button onClick={() => setIsOpen(true)} size="sm">
+            <Plus className="w-4 h-4 mr-1.5" /> Add Media
+          </Button>
+        }
+      />
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
         {images.map((img) => (
@@ -247,7 +248,7 @@ export default function AdminGallery() {
 
           <DialogFooter>
             <Button variant="outline" onClick={() => { setIsOpen(false); resetForm(); }} disabled={isUploading}>Cancel</Button>
-            <Button onClick={handleUpload} disabled={isUploading || !selectedFile} className="bg-gradient-turf text-primary-foreground shadow-turf">
+            <Button onClick={handleUpload} disabled={isUploading || !selectedFile}>
               {isUploading ? "Uploading..." : "Publish to Gallery"}
             </Button>
           </DialogFooter>

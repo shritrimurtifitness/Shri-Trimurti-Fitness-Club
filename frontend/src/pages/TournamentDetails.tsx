@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, MapPin, Calendar, Users, Trophy, ChevronRight, Clock, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Calendar, Users, Trophy, ChevronRight, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
 import FooterSection from "@/components/landing/FooterSection";
 import api from "@/lib/api";
+import { optimizeCloudinaryUrl, getCloudinarySrcSet } from "@/hooks/useArenaData";
+import arenaKopardeWide from "@/assets/arena-koparde-wide.jpg";
 import { format, differenceInDays, differenceInHours, differenceInMinutes } from "date-fns";
 import TournamentRegistrationDialog from "./TournamentRegistrationDialog";
 import { Tournament } from "./admin/AdminTournaments";
@@ -76,48 +78,56 @@ export default function TournamentDetails() {
     <div className="min-h-screen bg-background flex flex-col">
       <Navbar />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-8 md:py-12 animate-in fade-in duration-500">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-14">
         <div className="mb-6">
-          <Link to="/" className="inline-flex items-center text-sm text-muted-foreground hover:text-primary transition-colors">
-            <ArrowLeft className="w-4 h-4 mr-2" /> Back to Home
+          <Link to="/" className="inline-flex min-h-[32px] items-center text-xs sm:text-sm text-muted-foreground hover:text-primary transition-colors rounded">
+            <ArrowLeft className="w-4 h-4 mr-1.5" /> Back to Arena
           </Link>
         </div>
 
-        <div className="grid lg:grid-cols-3 gap-8 md:gap-12">
+        <div className="grid lg:grid-cols-3 gap-8 lg:gap-10">
           {/* Main Info */}
-          <div className="lg:col-span-2 space-y-8">
-            <div className="rounded-3xl overflow-hidden border border-border bg-card">
+          <div className="lg:col-span-2 space-y-6">
+            <div className="rounded-xl overflow-hidden border border-border bg-card">
               <div className="aspect-[16/9] w-full bg-muted">
-                {tournament.banner_image ? (
-                  <img src={tournament.banner_image} className="w-full h-full object-cover" alt="Tournament Banner" />
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground">
-                    <Trophy className="w-12 h-12 mb-2 opacity-50" />
-                    <span>No banner available</span>
-                  </div>
-                )}
+                <img
+                  src={
+                    tournament.banner_image
+                      ? optimizeCloudinaryUrl(tournament.banner_image, 1400, { aspectRatio: "16:9", gravity: "auto" })
+                      : arenaKopardeWide
+                  }
+                  srcSet={
+                    tournament.banner_image
+                      ? getCloudinarySrcSet(tournament.banner_image, [640, 1024, 1400], { aspectRatio: "16:9", gravity: "auto" })
+                      : undefined
+                  }
+                  sizes="(max-width: 1023px) 100vw, 66vw"
+                  className="w-full h-full object-cover"
+                  alt={tournament.name}
+                  decoding="async"
+                />
               </div>
             </div>
 
             <div>
-              <div className="flex items-center gap-2 mb-4">
-                <span className="px-3 py-1 rounded-full border border-primary/30 bg-primary/10 text-primary text-xs font-bold uppercase tracking-wider">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="px-2.5 py-0.5 rounded-md border border-primary/30 bg-primary/10 text-primary text-xs font-semibold uppercase tracking-wider">
                   {tournament.sport_type}
                 </span>
-                {isFull && <span className="px-3 py-1 rounded-full border border-destructive/30 bg-destructive/10 text-destructive text-xs font-bold uppercase tracking-wider">Sold Out</span>}
+                {isFull && <span className="px-2.5 py-0.5 rounded-md border border-destructive/30 bg-destructive/10 text-destructive text-xs font-semibold uppercase tracking-wider">Sold Out</span>}
               </div>
-              <h1 className="text-4xl md:text-5xl font-heading font-black mb-6">{tournament.name}</h1>
+              <h1 className="text-3xl sm:text-4xl font-heading font-bold tracking-tight mb-4 text-foreground">{tournament.name}</h1>
               
-              <div className="text-muted-foreground text-lg leading-relaxed mb-8 whitespace-pre-wrap">
+              <div className="text-muted-foreground text-sm sm:text-base leading-relaxed mb-6 whitespace-pre-wrap">
                 {tournament.description}
               </div>
 
-              <div className="bg-card border border-border rounded-2xl p-6 md:p-8 space-y-6">
-                <h3 className="text-xl font-heading font-bold flex items-center gap-2 border-b border-border pb-4">
-                  <ShieldCheck className="w-5 h-5 text-primary" /> Rules & Guidelines
+              <div className="bg-card border border-border rounded-xl p-5 sm:p-6 space-y-4">
+                <h3 className="text-lg font-heading font-semibold flex items-center gap-2 border-b border-border pb-3">
+                  <ShieldCheck className="w-4 h-4 text-primary" /> Rules & Guidelines
                 </h3>
-                <div className="text-muted-foreground whitespace-pre-wrap leading-relaxed">
-                  {tournament.rules || "No specific rules detailed for this event."}
+                <div className="text-sm text-muted-foreground whitespace-pre-wrap leading-relaxed">
+                  {tournament.rules || "Standard arena footwear and fair-play rules apply."}
                 </div>
               </div>
             </div>
@@ -125,14 +135,14 @@ export default function TournamentDetails() {
 
           {/* Sticky Sidebar Registration Widget */}
           <div className="lg:col-span-1">
-            <div className="sticky top-24 bg-card border border-border rounded-3xl p-6 md:p-8 shadow-2xl">
-              <div className="space-y-6">
+            <div className="sticky top-24 bg-card border border-border rounded-xl p-6 shadow-xs">
+              <div className="space-y-5">
                 
                 {/* Countdown */}
                 {!isStarted && (
-                  <div className="text-center bg-background rounded-xl py-4 border border-border">
-                    <p className="text-xs uppercase text-muted-foreground font-bold tracking-wider mb-2">Starts In</p>
-                    <div className="flex justify-center gap-4 text-xl font-mono font-bold">
+                  <div className="text-center bg-muted/50 rounded-lg py-3.5 border border-border tabular-nums">
+                    <p className="text-[11px] uppercase text-muted-foreground font-semibold tracking-wider mb-1.5">Starts In</p>
+                    <div className="flex justify-center gap-4 text-lg font-mono font-bold">
                       <div className="flex flex-col"><span className="text-primary">{timeLeft.d}</span><span className="text-[10px] text-muted-foreground font-sans">DAYS</span></div>
                       <span>:</span>
                       <div className="flex flex-col"><span className="text-primary">{timeLeft.h}</span><span className="text-[10px] text-muted-foreground font-sans">HRS</span></div>
@@ -142,66 +152,64 @@ export default function TournamentDetails() {
                   </div>
                 )}
 
-                <div className="space-y-4 py-2 border-b border-border pb-6">
-                  <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                      <Trophy className="w-5 h-5 text-primary" />
+                <div className="space-y-3.5 py-1 border-b border-border pb-5">
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-md border border-border bg-muted flex items-center justify-center shrink-0">
+                      <Trophy className="w-4 h-4 text-primary" />
                     </div>
                     <div>
-                      <p className="text-sm text-muted-foreground">Epic Prize</p>
-                      <p className="font-bold text-foreground">{tournament.prize}</p>
+                      <p className="text-xs text-muted-foreground">Winner Prize</p>
+                      <p className="text-sm font-semibold text-foreground">{tournament.prize}</p>
                     </div>
                   </div>
                   
-                  <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                      <Calendar className="w-5 h-5 text-primary" />
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-md border border-border bg-muted flex items-center justify-center shrink-0">
+                      <Calendar className="w-4 h-4 text-primary" />
                     </div>
                     <div>
-                      <p className="text-sm text-muted-foreground">Event Schedule</p>
-                      <p className="font-bold text-foreground">{format(new Date(tournament.start_date), "MMM d - h:mm a")}</p>
+                      <p className="text-xs text-muted-foreground">Event Schedule</p>
+                      <p className="text-sm font-semibold text-foreground">{format(new Date(tournament.start_date), "MMM d - h:mm a")}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">Ends: {format(new Date(tournament.end_date), "MMM d")}</p>
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                      <Users className="w-5 h-5 text-primary" />
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-md border border-border bg-muted flex items-center justify-center shrink-0">
+                      <Users className="w-4 h-4 text-primary" />
                     </div>
                     <div>
-                      <p className="text-sm text-muted-foreground">Team Slots ({tournament.max_teams} Total)</p>
-                      <p className="font-bold text-foreground">
-                        {isFull ? <span className="text-destructive">Filled completely</span> : <span className="text-emerald-500">{slotsLeft} Slots Remaining</span>}
+                      <p className="text-xs text-muted-foreground">Team Slots ({tournament.max_teams} Total)</p>
+                      <p className="text-sm font-semibold text-foreground">
+                        {isFull ? <span className="text-destructive">Filled completely</span> : <span className="text-success">{slotsLeft} Slots Remaining</span>}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-2">
-                  <div className="flex justify-between items-end mb-4">
-                    <span className="text-sm text-muted-foreground font-bold uppercase tracking-wider">Entry Fee</span>
-                    <div className="text-3xl font-black text-emerald-400">₹{tournament.entry_fee}</div>
+                <div className="pt-1">
+                  <div className="flex justify-between items-end mb-4 tabular-nums">
+                    <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Entry Fee</span>
+                    <div className="text-2xl font-heading font-bold text-foreground">₹{tournament.entry_fee}</div>
                   </div>
 
                   {isStarted ? (
-                    <Button disabled className="w-full py-6 rounded-xl font-bold text-lg bg-muted text-muted-foreground border-none">
+                    <Button disabled className="w-full py-5 font-semibold">
                       Event Started
                     </Button>
                   ) : isFull ? (
-                    <Button disabled className="w-full py-6 rounded-xl font-bold text-lg bg-destructive/10 text-destructive hover:bg-destructive/10 border-none">
+                    <Button disabled variant="destructive" className="w-full py-5 font-semibold">
                       Sold Out
                     </Button>
                   ) : (
                     <Button 
                       onClick={() => setRegOpen(true)}
-                      className="w-full py-6 rounded-xl font-bold text-lg bg-gradient-turf text-white shadow-lg shadow-primary/25 hover:shadow-primary/40 transition-all hover:-translate-y-0.5 group"
+                      size="lg"
+                      className="w-full font-semibold"
                     >
-                      Register Team <ChevronRight className="w-5 h-5 ml-1 transition-transform group-hover:translate-x-1" />
+                      Register Team <ChevronRight className="w-4 h-4 ml-1" />
                     </Button>
                   )}
-                  {/* <p className="text-center text-xs text-muted-foreground mt-3 flex justify-center items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> Direct Arena UPI • 0% Platform Fee
-                  </p> */}
                 </div>
 
               </div>

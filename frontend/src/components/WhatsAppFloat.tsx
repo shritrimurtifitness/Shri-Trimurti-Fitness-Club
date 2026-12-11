@@ -1,75 +1,47 @@
 import { useState, useEffect } from "react";
 import { MessageCircle, ArrowUp } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import api from "@/lib/api";
+import { useContactSettings } from "@/hooks/useArenaData";
 
 export default function WhatsAppFloat() {
   const [showScrollTop, setShowScrollTop] = useState(false);
-  const [phone, setPhone] = useState("919595153006");
+  const { data: settings } = useContactSettings();
 
   useEffect(() => {
-    api.get("/settings/contact")
-      .then((res) => {
-        if (res.data?.phone) {
-          const clean = res.data.phone.replace(/[^0-9]/g, "");
-          if (clean) setPhone(clean);
-        }
-      })
-      .catch(() => {});
-
     const handleScroll = () => {
-      setShowScrollTop(window.scrollY > 350);
+      setShowScrollTop(window.scrollY > 400);
     };
-
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const whatsappUrl = `https://wa.me/${phone}?text=Hi%20Shri%20Trimurti%20Fitness%20Club,%20I%20would%20like%20to%20inquire%20about%20booking%20a%20turf%20slot.`;
+  const cleanPhone = (settings?.phone || "919595153006").replace(/[^0-9]/g, "") || "919595153006";
+  const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+    "Hi Shri Trimurti Fitness Club, I would like to inquire about booking a turf slot.",
+  )}`;
 
   return (
-    <div className="fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end gap-3 pointer-events-none">
-      {/* Back to top button */}
-      <AnimatePresence>
-        {showScrollTop && (
-          <motion.button
-            initial={{ opacity: 0, scale: 0.8, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8, y: 10 }}
-            onClick={scrollToTop}
-            aria-label="Back to top of page"
-            className="w-10 h-10 rounded-full bg-card/90 border border-border shadow-md hover:bg-secondary flex items-center justify-center text-foreground hover:text-primary transition-all pointer-events-auto backdrop-blur-sm"
-          >
-            <ArrowUp className="w-4 h-4" />
-          </motion.button>
-        )}
-      </AnimatePresence>
+    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex flex-col items-end gap-2.5 pointer-events-none">
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          aria-label="Back to top"
+          className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-md border border-border bg-card text-foreground shadow-elevated transition-colors hover:bg-accent"
+        >
+          <ArrowUp className="h-4 w-4" />
+        </button>
+      )}
 
-      {/* Floating WhatsApp Action Pill */}
-      <motion.a
+      <a
         href={whatsappUrl}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Chat with Arena on WhatsApp"
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
-        className="pointer-events-auto flex items-center gap-2.5 bg-[#25D366] text-white px-4 py-3 rounded-full shadow-[0_6px_25px_rgba(37,211,102,0.4)] hover:bg-[#20ba59] transition-all group"
+        className="pointer-events-auto flex h-11 w-11 sm:w-auto sm:px-4 items-center justify-center gap-2 rounded-full bg-[#1F9E4E] text-white shadow-elevated transition-colors hover:bg-[#1A8842] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className="relative flex h-3 w-3">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-80" />
-          <span className="relative inline-flex rounded-full h-3 w-3 bg-white" />
-        </span>
-        <MessageCircle className="w-5 h-5 fill-white text-[#25D366]" />
-        <span className="hidden sm:inline font-bold text-sm tracking-wide">
-          Chat with Us
-        </span>
-      </motion.a>
+        <MessageCircle className="h-5 w-5 shrink-0" />
+        <span className="hidden sm:inline text-sm font-semibold">WhatsApp</span>
+      </a>
     </div>
   );
 }

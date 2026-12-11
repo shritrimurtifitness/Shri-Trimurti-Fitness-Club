@@ -1,8 +1,10 @@
-import { useState, useEffect, useRef } from "react";
-import { motion } from "framer-motion";
-import { Check, Zap, ChevronRight, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useFacilities, useContactSettings, formatHourNumber } from "@/hooks/useArenaData";
 import api from "@/lib/api";
 
 interface Plan {
@@ -17,259 +19,236 @@ interface Plan {
 }
 
 export default function PricingSection() {
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeIdx, setActiveIdx] = useState(0);
-  const scrollerRef = useRef<HTMLDivElement>(null);
+  const { data: facilities = [] } = useFacilities();
+  const { data: settings } = useContactSettings();
 
-  const handleScroll = () => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const cardW = el.scrollWidth / Math.max(plans.length, 1);
-    const idx = Math.round(el.scrollLeft / cardW);
-    setActiveIdx(idx);
-  };
+  const { data: plans = [], isLoading } = useQuery<Plan[]>({
+    queryKey: ["pricing-plans"],
+    queryFn: async () => {
+      const res = await api.get("/pricing");
+      return Array.isArray(res.data) ? res.data : [];
+    },
+    staleTime: 60_000,
+    retry: 1,
+  });
 
-  const scrollToIdx = (i: number) => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const cardW = el.scrollWidth / Math.max(plans.length, 1);
-    el.scrollTo({ left: cardW * i, behavior: "smooth" });
-  };
+  const cleanPhone = (settings?.phone || "+919595153006").replace(/[^0-9]/g, "");
+  const multiHourDiscount = Number(settings?.multi_hour_discount_per_hour || 0);
 
-  useEffect(() => {
-    api.get("/pricing")
-      .then((res) => setPlans(res.data || []))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) {
+  if (isLoading && facilities.length === 0) {
     return (
-      <section id="pricing" className="py-20 lg:py-28">
-        <div className="container mx-auto px-4 lg:px-8">
-          <div className="text-center mb-16">
-            <span className="inline-block px-3 py-1 mb-3 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 rounded-full border border-primary/20">
-              Pricing Plans
-            </span>
-            <h2 className="font-heading text-3xl lg:text-5xl font-bold mb-4">
-              Simple, <span className="text-gradient-turf">Transparent</span> Pricing
-            </h2>
-          </div>
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
-            {[0, 1].map((i) => (
-              <div key={i} className="h-[420px] rounded-2xl bg-card border border-border animate-pulse" />
-            ))}
-          </div>
+      <section id="pricing" className="py-14 sm:py-16 bg-surface border-y border-border">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <Skeleton className="h-8 w-48 rounded-md mb-6" />
+          <Skeleton className="h-52 rounded-lg" />
         </div>
       </section>
     );
   }
 
-  if (plans.length === 0) return null;
-
   return (
-    <section id="pricing" className="py-20 lg:py-28 relative">
-      <div className="container mx-auto px-4 lg:px-8">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          className="text-center mb-16"
-        >
-          <span className="inline-block px-3 py-1 mb-3 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 rounded-full border border-primary/20">
-            Pricing Plans
-          </span>
-          <h2 className="font-heading text-3xl lg:text-5xl font-extrabold mb-4 text-foreground">
-            Simple, <span className="text-gradient-turf">Transparent</span> Rates
-          </h2>
-          <p className="text-muted-foreground max-w-2xl mx-auto text-sm sm:text-base">
-            No hidden surge fees. Book hourly slots online with instant confirmation.
+    <section id="pricing" className="py-14 sm:py-18 lg:py-20 bg-surface border-y border-border">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-8 lg:mb-10">
+          <div>
+            <p className="text-overline uppercase tracking-[0.1em] text-primary font-semibold mb-2">
+              Hourly Tariffs
+            </p>
+            <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+              Hourly Rates &amp; Packages
+            </h2>
+          </div>
+          <p className="text-sm text-muted-foreground max-w-md">
+            Zero payment gateway surcharge when paying directly via UPI.
+            {multiHourDiscount > 0 && (
+              <> Save <strong className="text-foreground font-semibold">₹{multiHourDiscount}/hr</strong> on extended multi-hour bookings.</>
+            )}
           </p>
-        </motion.div>
+        </div>
 
-        {/* Mobile: horizontal scroll with snap peek */}
-        <div className="md:hidden">
-          <div
-            ref={scrollerRef}
-            onScroll={handleScroll}
-            className="flex gap-4 overflow-x-auto pt-8 pb-6 snap-x snap-mandatory scroll-pl-6"
-            style={{ scrollbarWidth: "none", msOverflowStyle: "none", paddingLeft: "1.5rem", paddingRight: "1.5rem" }}
-          >
-            {plans.map((plan, i) => {
-              const isActive = i === activeIdx;
-              return (
-                <motion.div
-                  key={plan.id}
-                  animate={{
-                    scale: isActive ? 1 : 0.94,
-                    y: isActive ? -4 : 0,
-                    opacity: isActive ? 1 : 0.7,
-                  }}
-                  transition={{ type: "spring", stiffness: 220, damping: 20 }}
-                  className={`relative rounded-2xl p-5 border flex-shrink-0 snap-center ${
-                    plan.popular
-                      ? "bg-card border-primary/60 shadow-turf-lg ring-1 ring-primary/40"
-                      : "bg-card border-border"
-                  }`}
-                  style={{ width: "calc(100vw - 5rem)", maxWidth: "320px" }}
-                >
-                  {plan.popular && (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                      <span className="inline-flex items-center gap-1 bg-gradient-turf text-primary-foreground text-xs font-extrabold px-3 py-1 rounded-full shadow-turf">
-                        <Zap className="w-3 h-3" /> Most Popular
-                      </span>
+        {/* Custom Marketing Plans if configured by Admin */}
+        {plans.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {plans.map((plan) => (
+              <div
+                key={plan.id}
+                className="flex flex-col justify-between rounded-lg border border-border bg-card p-6 shadow-xs"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <div>
+                      <h3 className="font-heading text-xl font-bold text-foreground">{plan.name}</h3>
+                      {plan.subtitle && (
+                        <p className="text-xs text-muted-foreground mt-0.5">{plan.subtitle}</p>
+                      )}
                     </div>
-                  )}
-                  <h3 className="font-heading font-bold text-lg text-foreground">{plan.name}</h3>
-                  <p className="text-xs text-muted-foreground mb-3">{plan.subtitle}</p>
-                  <div className="mb-4">
-                    <span className="font-heading text-3xl font-extrabold text-foreground">{plan.price}</span>
-                    <span className="text-muted-foreground text-xs ml-1">{plan.unit}</span>
+                    {plan.popular && (
+                      <Badge variant="lime" shape="square" className="text-[11px] font-bold">
+                        Popular
+                      </Badge>
+                    )}
                   </div>
-                  <ul className="space-y-2 mb-5">
-                    {plan.features.map((f) => (
-                      <li key={f} className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Check className="w-3.5 h-3.5 text-primary flex-shrink-0" />
-                        {f}
+
+                  <div className="mb-5 pb-4 border-b border-border tabular-nums">
+                    <span className="font-heading text-3xl font-bold text-foreground">{plan.price}</span>
+                    <span className="text-xs text-muted-foreground ml-1.5">{plan.unit}</span>
+                  </div>
+
+                  <ul className="space-y-2.5 mb-6">
+                    {plan.features.map((feat) => (
+                      <li key={feat} className="flex items-start gap-2 text-sm text-muted-foreground">
+                        <Check className="h-4 w-4 text-primary shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>{feat}</span>
                       </li>
                     ))}
                   </ul>
-                  {plan.facility ? (
-                    <Link to={`/book?facility=${plan.facility}`}>
-                      <Button
-                        className={`w-full font-bold text-sm ${
-                          plan.popular
-                            ? "bg-gradient-turf text-primary-foreground shadow-turf"
-                            : "bg-secondary text-secondary-foreground hover:bg-surface-hover"
-                        }`}
-                      >
-                        Book Now
-                      </Button>
-                    </Link>
-                  ) : (
-                    <a href="https://wa.me/919595153006?text=Hi,%20I%20want%20to%20inquire%20about%20custom%20slot%20pricing.">
-                      <Button className="w-full font-bold text-sm bg-secondary text-secondary-foreground">
-                        Inquire on WhatsApp
-                      </Button>
-                    </a>
-                  )}
-                </motion.div>
-              );
-            })}
-          </div>
+                </div>
 
-          {/* Swipe indicator */}
-          <div className="flex flex-col items-center gap-2.5 mt-1">
-            {activeIdx === 0 && plans.length > 1 && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1, x: [0, 5, 0] }}
-                transition={{ x: { repeat: Infinity, duration: 1.4, ease: "easeInOut" } }}
-                className="flex items-center gap-1 text-xs text-muted-foreground"
-              >
-                Swipe for more plans <ChevronRight className="w-3.5 h-3.5 text-primary" />
-              </motion.div>
-            )}
-            <div className="flex items-center gap-1.5">
-              {plans.map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => scrollToIdx(i)}
-                  aria-label={`Go to plan ${i + 1}`}
-                  className={`h-1.5 rounded-full transition-all duration-300 ${
-                    i === activeIdx ? "w-6 bg-primary" : "w-1.5 bg-muted-foreground/30"
-                  }`}
-                />
+                {plan.facility ? (
+                  <Button asChild className="w-full font-semibold">
+                    <Link to={`/book?facility=${plan.facility}`}>
+                      Book Slot <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button asChild variant="outline" className="w-full font-semibold">
+                    <a
+                      href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+                        `Hi, I want to inquire about the ${plan.name} plan.`,
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Inquire on WhatsApp
+                    </a>
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : facilities.length > 0 ? (
+          /* Clean Live Tariff Schedule derived from active facilities */
+          <div className="rounded-lg border border-border bg-card overflow-hidden">
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm tabular-nums">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40 text-left">
+                    <th className="py-3.5 px-5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Sport
+                    </th>
+                    <th className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Hours
+                    </th>
+                    <th className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Weekday Day
+                    </th>
+                    <th className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Weekday Night
+                    </th>
+                    <th className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Weekend Day
+                    </th>
+                    <th className="py-3.5 px-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Weekend Night
+                    </th>
+                    <th className="py-3.5 px-5 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Reserve
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {facilities.map((fac) => (
+                    <tr key={fac.id} className="hover:bg-muted/30 transition-colors">
+                      <td className="py-4 px-5 font-heading font-bold text-foreground text-base">
+                        {fac.name}
+                      </td>
+                      <td className="py-4 px-4 text-muted-foreground">
+                        {fac.opening_hour != null && fac.closing_hour != null
+                          ? `${formatHourNumber(Number(fac.opening_hour))} – ${formatHourNumber(Number(fac.closing_hour))}`
+                          : "Daily"}
+                      </td>
+                      <td className="py-4 px-4 font-semibold text-foreground">
+                        ₹{Number(fac.weekday_day_price || 0)}
+                      </td>
+                      <td className="py-4 px-4 font-semibold text-foreground">
+                        ₹{Number(fac.weekday_night_price || 0)}
+                      </td>
+                      <td className="py-4 px-4 font-semibold text-foreground">
+                        ₹{Number(fac.weekend_day_price || 0)}
+                      </td>
+                      <td className="py-4 px-4 font-semibold text-foreground">
+                        ₹{Number(fac.weekend_night_price || 0)}
+                      </td>
+                      <td className="py-4 px-5 text-right">
+                        <Button asChild size="sm" variant="outline" className="font-semibold">
+                          <Link to={`/book?facility=${fac.facility_type}`}>
+                            Book <ArrowRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Clean Stacked Tariff Rows */}
+            <div className="md:hidden divide-y divide-border tabular-nums">
+              {facilities.map((fac) => (
+                <div key={fac.id} className="p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-heading text-base font-bold text-foreground">{fac.name}</h3>
+                      <p className="text-xs text-muted-foreground">
+                        {fac.opening_hour != null && fac.closing_hour != null
+                          ? `${formatHourNumber(Number(fac.opening_hour))} – ${formatHourNumber(Number(fac.closing_hour))}`
+                          : "Daily"}
+                      </p>
+                    </div>
+                    <Button asChild size="sm" variant="outline" className="font-semibold">
+                      <Link to={`/book?facility=${fac.facility_type}`}>
+                        Book <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
+                      <span className="text-muted-foreground">Weekday Day</span>
+                      <span className="font-semibold text-foreground">₹{Number(fac.weekday_day_price || 0)}</span>
+                    </div>
+                    <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
+                      <span className="text-muted-foreground">Weekday Night</span>
+                      <span className="font-semibold text-foreground">₹{Number(fac.weekday_night_price || 0)}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">Weekend Day</span>
+                      <span className="font-semibold text-foreground">₹{Number(fac.weekend_day_price || 0)}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">Weekend Night</span>
+                      <span className="font-semibold text-foreground">₹{Number(fac.weekend_night_price || 0)}</span>
+                    </div>
+                  </div>
+                </div>
               ))}
             </div>
           </div>
-        </div>
+        ) : null}
 
-        {/* Desktop: Grid */}
-        <div
-          className={`hidden md:grid gap-6 lg:gap-8 max-w-5xl mx-auto items-stretch ${
-            plans.length === 1
-              ? "md:grid-cols-1 max-w-md"
-              : plans.length === 2
-              ? "md:grid-cols-2 max-w-3xl"
-              : "md:grid-cols-3"
-          }`}
-        >
-          {plans.map((plan, i) => (
-            <motion.div
-              key={plan.id}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.1 }}
-              className={`relative rounded-2xl p-6 lg:p-8 border transition-all duration-300 flex flex-col justify-between ${
-                plan.popular
-                  ? "bg-card border-primary/60 shadow-turf-lg scale-[1.02] ring-1 ring-primary/40"
-                  : "bg-card border-border hover:border-primary/30"
-              }`}
-            >
-              <div>
-                {plan.popular && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
-                    <span className="inline-flex items-center gap-1 bg-gradient-turf text-primary-foreground text-xs font-bold px-4 py-1 rounded-full shadow-turf">
-                      <Zap className="w-3.5 h-3.5" /> Most Popular
-                    </span>
-                  </div>
-                )}
-                <h3 className="font-heading font-bold text-xl text-foreground mb-1">{plan.name}</h3>
-                <p className="text-sm text-muted-foreground mb-5">{plan.subtitle}</p>
-                <div className="mb-6">
-                  <span className="font-heading text-4xl lg:text-5xl font-extrabold text-foreground">{plan.price}</span>
-                  <span className="text-muted-foreground text-sm ml-1.5">{plan.unit}</span>
-                </div>
-                <ul className="space-y-3 mb-8">
-                  {plan.features.map((f) => (
-                    <li key={f} className="flex items-center gap-2.5 text-sm text-muted-foreground">
-                      <Check className="w-4 h-4 text-primary flex-shrink-0" />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {plan.facility ? (
-                <Link to={`/book?facility=${plan.facility}`} className="w-full">
-                  <Button
-                    className={`w-full font-bold h-11 ${
-                      plan.popular
-                        ? "bg-gradient-turf text-primary-foreground shadow-turf hover:opacity-90"
-                        : "bg-secondary text-secondary-foreground hover:bg-surface-hover"
-                    }`}
-                  >
-                    Book Slot
-                  </Button>
-                </Link>
-              ) : (
-                <a href="https://wa.me/919595153006?text=Hi,%20I%20want%20to%20inquire%20about%20turf%20pricing." className="w-full">
-                  <Button className="w-full font-bold h-11 bg-secondary text-secondary-foreground">
-                    Inquire on WhatsApp
-                  </Button>
-                </a>
-              )}
-            </motion.div>
-          ))}
-        </div>
-
-        {/* Corporate / Bulk Note */}
-        <div className="mt-12 text-center">
-          <p className="text-sm text-muted-foreground">
-            Looking for monthly memberships, coaching batches, or full-day corporate tournament bookings?{" "}
-            <a
-              href="https://wa.me/919595153006?text=Hi,%20I%20would%20like%20to%20inquire%20about%20corporate/bulk%20turf%20booking."
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary font-semibold hover:underline inline-flex items-center gap-1"
-            >
-              Contact Arena Management <Phone className="w-3 h-3" />
-            </a>
-          </p>
-        </div>
+        <p className="mt-6 text-xs sm:text-sm text-muted-foreground">
+          Need full-day group bookings, coaching batches, or knockout tournament slots?{" "}
+          <a
+            href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+              "Hi Shri Trimurti Fitness Club, I want to inquire about group or bulk turf booking.",
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[32px] items-center font-semibold text-primary hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Message the arena desk on WhatsApp →
+          </a>
+        </p>
       </div>
     </section>
   );

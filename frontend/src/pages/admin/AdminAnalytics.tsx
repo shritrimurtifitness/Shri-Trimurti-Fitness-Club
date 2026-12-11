@@ -6,17 +6,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 const SPORT_COLORS: Record<string, string> = {
-  cricket: "hsl(142 76% 36%)",
-  football: "hsl(217 91% 60%)",
+  cricket: "hsl(142 56% 31%)",
+  football: "hsl(215 80% 52%)",
+  volleyball: "hsl(80 78% 50%)",
 };
 
 const tooltipStyle = {
-  background: "hsl(220 18% 10%)",
-  border: "1px solid hsl(220 16% 18%)",
+  backgroundColor: "hsl(var(--popover))",
+  border: "1px solid hsl(var(--border))",
   borderRadius: "0.5rem",
-  color: "hsl(0 0% 95%)",
+  color: "hsl(var(--popover-foreground))",
+  fontSize: "12px",
 };
 
 export default function AdminAnalytics() {
@@ -80,28 +83,26 @@ export default function AdminAnalytics() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-heading font-bold text-foreground">Operational Insights</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">Real-time performance metrics across all facilities.</p>
-        </div>
-        <div className="flex items-center gap-2">
+      <AdminPageHeader
+        title="Reports & Analytics"
+        description="Real-time revenue breakdown, facility utilization, and executive digests."
+        actions={
           <Button
             onClick={generateLiveSummary}
             disabled={generatingSummary}
             size="sm"
-            className="gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-sm h-8 text-xs font-semibold"
+            className="gap-1.5 font-semibold"
           >
             <Sparkles className={`w-3.5 h-3.5 ${generatingSummary ? "animate-spin" : ""}`} />
-            <span>{generatingSummary ? "Generating Executive Brief..." : "Generate Live Executive Summary"}</span>
+            <span>{generatingSummary ? "Generating Digest..." : "Generate Executive Summary"}</span>
           </Button>
-        </div>
-      </div>
+        }
+      />
 
       {!data && loading ? (
         <div className="flex flex-col items-center justify-center py-32 space-y-4">
-          <div className="animate-spin w-10 h-10 border-4 border-primary border-t-transparent rounded-full shadow-lg"></div>
-          <p className="text-sm font-medium text-muted-foreground animate-pulse uppercase tracking-widest">Gathering insights...</p>
+          <div className="animate-spin w-8 h-8 border-2 border-primary border-t-transparent rounded-full"></div>
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Loading analytics...</p>
         </div>
       ) : !data ? (
         <div className="text-center py-20 bg-muted/20 rounded-2xl border border-dashed border-border text-muted-foreground">

@@ -8,6 +8,7 @@ import api from "@/lib/api";
 import { format } from "date-fns";
 import AdminTournamentForm from "./AdminTournamentForm";
 import AdminTournamentRegistrations from "./AdminTournamentRegistrations";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 export interface Tournament {
   id: string;
@@ -88,24 +89,20 @@ export default function AdminTournaments() {
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 bg-card p-6 rounded-2xl border border-border">
-        <div>
-          <h2 className="text-2xl font-heading font-bold flex items-center gap-2">
-            <Trophy className="w-6 h-6 text-primary" /> Tournament Manager
-          </h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            Create and promote upcoming sports events
-          </p>
-        </div>
-
-        <Button
-          onClick={() => { setEditingData(null); setFormOpen(true); }}
-          className="gap-2 font-bold shadow-lg w-full sm:w-auto"
-        >
-          <Plus className="w-4 h-4" /> Create Tournament
-        </Button>
-      </div>
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="Tournament Manager"
+        description="Create, schedule, and manage upcoming sports tournaments."
+        actions={
+          <Button
+            onClick={() => { setEditingData(null); setFormOpen(true); }}
+            size="sm"
+            className="gap-1.5 w-full sm:w-auto"
+          >
+            <Plus className="w-4 h-4" /> Create Tournament
+          </Button>
+        }
+      />
 
       <div className="bg-card rounded-2xl border border-border overflow-hidden">
         {loading ? (
@@ -176,10 +173,10 @@ export default function AdminTournaments() {
                           <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => setViewRegistrations(t)}>
                             <Users className="w-3.5 h-3.5" /> Teams
                           </Button>
-                          <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => openEdit(t)}>
+                          <Button variant="outline" size="sm" aria-label={`Edit ${t.name}`} className="h-8 w-8 p-0" onClick={() => openEdit(t)}>
                             <Edit2 className="w-3.5 h-3.5" />
                           </Button>
-                          <Button variant="outline" size="sm" className="h-8 w-8 p-0 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setDeleteConfirm(t.id)}>
+                          <Button variant="outline" size="sm" aria-label={`Delete ${t.name}`} className="h-8 w-8 p-0 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setDeleteConfirm(t.id)}>
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                         </div>
@@ -232,7 +229,7 @@ export default function AdminTournaments() {
                     <Button variant="outline" size="sm" className="h-8 flex-1 gap-1.5" onClick={() => openEdit(t)}>
                       <Edit2 className="w-3.5 h-3.5" /> Edit
                     </Button>
-                    <Button variant="outline" size="sm" className="h-8 w-10 p-0 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setDeleteConfirm(t.id)}>
+                    <Button variant="outline" size="sm" aria-label={`Delete ${t.name}`} className="h-8 w-10 p-0 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setDeleteConfirm(t.id)}>
                       <Trash2 className="w-3.5 h-3.5" />
                     </Button>
                   </div>

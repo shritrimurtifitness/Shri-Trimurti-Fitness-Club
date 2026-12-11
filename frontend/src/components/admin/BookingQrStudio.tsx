@@ -121,7 +121,7 @@ export default function BookingQrStudio() {
         <Button
           onClick={handleDownload}
           disabled={isGenerating}
-          className="bg-gradient-turf text-primary-foreground font-bold h-12 px-6 shadow-turf hover:opacity-90 transition-all rounded-full w-full sm:w-auto"
+          className="h-10 px-5 rounded-md w-full sm:w-auto"
         >
           {isGenerating ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : <Download className="w-5 h-5 mr-2" />}
           Download {isPrint ? "Print Poster" : "Story / Status"} (PNG)

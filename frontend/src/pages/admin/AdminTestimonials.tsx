@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { useSocket } from "@/hooks/useSocket";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 interface Testimonial {
   id: string;
@@ -50,7 +51,7 @@ export default function AdminTestimonials() {
   const fetchTestimonials = async () => {
     try {
       const testRes = await api.get("/testimonials/admin");
-      setTestimonials(testRes.data);
+      setTestimonials(Array.isArray(testRes.data) ? testRes.data : []);
     } catch { toast.error("Failed to load testimonials"); }
   };
 
@@ -172,15 +173,15 @@ export default function AdminTestimonials() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h2 className="font-heading text-xl font-bold text-foreground">Testimonials Management</h2>
-          <p className="text-sm text-muted-foreground">Approve internal reviews or sync Google reviews</p>
-        </div>
-        <Button onClick={() => setIsOpen(true)} className="bg-gradient-turf text-primary-foreground shadow-turf">
-          <Plus className="w-4 h-4 mr-2" /> Add Review
-        </Button>
-      </div>
+      <AdminPageHeader
+        title="Testimonials"
+        description="Approve customer reviews, toggle section visibility, or add curated Google reviews."
+        actions={
+          <Button onClick={() => setIsOpen(true)} size="sm">
+            <Plus className="w-4 h-4 mr-1.5" /> Add Review
+          </Button>
+        }
+      />
 
       {/* Landing Page Testimonials Visibility Toggle */}
       <div className={`p-4 sm:p-5 rounded-xl border transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${
@@ -202,8 +203,8 @@ export default function AdminTestimonials() {
                 Landing Page Testimonials Section
               </h3>
               {showTestimonials ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-bold text-emerald-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-bold text-emerald-500">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   Live on Landing Page
                 </span>
               ) : (
@@ -245,8 +246,9 @@ export default function AdminTestimonials() {
         
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
           <div className="space-y-1.5">
-            <Label className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-muted-foreground">Rating (e.g. 4.9)</Label>
+            <Label htmlFor="google-rating" className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-muted-foreground">Rating (e.g. 4.9)</Label>
             <Input 
+              id="google-rating"
               type="number" step="0.1" max="5" min="0"
               value={googleRating} 
               onChange={e => setGoogleRating(e.target.value)}
@@ -254,8 +256,9 @@ export default function AdminTestimonials() {
             />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-muted-foreground">Total Reviews</Label>
+            <Label htmlFor="google-count" className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-muted-foreground">Total Reviews</Label>
             <Input 
+              id="google-count"
               type="number"
               value={googleCount} 
               onChange={e => setGoogleCount(e.target.value)}
@@ -263,32 +266,34 @@ export default function AdminTestimonials() {
             />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-muted-foreground">Google Maps URL</Label>
+            <Label htmlFor="google-maps-url" className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-muted-foreground">Google Maps URL</Label>
             <div className="relative">
               <Input 
+                id="google-maps-url"
                 value={googleUrl} 
                 onChange={e => setGoogleUrl(e.target.value)}
                 className="bg-background pr-10 h-9"
                 placeholder="https://www.google.com/maps?cid=9618995182126548358"
               />
-              <a href={googleUrl} target="_blank" rel="noreferrer" className="absolute right-3 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 transition-opacity">
+              <a href={googleUrl} target="_blank" rel="noreferrer" aria-label="Open Google Maps URL" className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:text-foreground transition-colors">
                 <ExternalLink className="w-4 h-4" />
               </a>
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-amber-500 flex items-center gap-1">
+            <Label htmlFor="google-review-url" className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-amber-500 flex items-center gap-1">
               <span>Direct Review URL</span>
               <span className="text-[9px] lowercase bg-amber-500/10 px-1 py-0.5 rounded text-amber-600 font-mono">1-tap</span>
             </Label>
             <div className="relative">
               <Input 
+                id="google-review-url"
                 value={googleReviewUrl} 
                 onChange={e => setGoogleReviewUrl(e.target.value)}
                 className="bg-background pr-10 h-9 border-amber-500/30 focus-visible:ring-amber-500"
                 placeholder="https://g.page/r/CYbF2I4niX2FEBM/review"
               />
-              <a href={googleReviewUrl} target="_blank" rel="noreferrer" className="absolute right-3 top-1/2 -translate-y-1/2 text-amber-500 hover:text-amber-600 transition-opacity">
+              <a href={googleReviewUrl} target="_blank" rel="noreferrer" aria-label="Open Direct Google Review URL" className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded text-amber-500 hover:text-amber-600 transition-colors">
                 <ExternalLink className="w-4 h-4" />
               </a>
             </div>
@@ -329,7 +334,7 @@ export default function AdminTestimonials() {
         {filtered.map((t) => (
           <div key={t.id} className="bg-card border border-border rounded-xl p-5 flex flex-col md:flex-row gap-5 items-start">
             <div className="flex-shrink-0">
-              <div className="w-12 h-12 rounded-full bg-gradient-turf flex items-center justify-center text-primary-foreground font-bold">
+              <div className="w-11 h-11 rounded-full bg-primary/15 border border-primary/25 flex items-center justify-center text-primary font-bold">
                 {t.name[0]}
               </div>
             </div>
@@ -442,7 +447,7 @@ export default function AdminTestimonials() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsOpen(false)}>Cancel</Button>
-            <Button onClick={handleAddReview} disabled={isSubmitting} className="bg-gradient-turf text-primary-foreground shadow-turf">
+            <Button onClick={handleAddReview} disabled={isSubmitting}>
               {isSubmitting ? "Adding..." : "Add Approved Review"}
             </Button>
           </DialogFooter>

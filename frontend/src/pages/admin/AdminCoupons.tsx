@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -425,28 +426,19 @@ export default function AdminCoupons() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-black tracking-tight text-foreground flex items-center gap-3">
-            <Tag className="w-8 h-8 text-primary" /> Coupons & Offers Hub
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Configure mobile-verified first-time welcome offers and launch festival promo campaigns.
-          </p>
-        </div>
-
-        <Button
-          onClick={openCreateModal}
-          className="bg-gradient-turf text-primary-foreground font-bold shadow-lg shadow-primary/20 gap-2 shrink-0"
-        >
-          <Plus className="w-4 h-4" /> Create Coupon
-        </Button>
-      </div>
+      <AdminPageHeader
+        title="Coupons & Offers Hub"
+        description="Configure mobile-verified welcome offers and promotional campaigns."
+        actions={
+          <Button onClick={openCreateModal} size="sm" className="gap-1.5 shrink-0">
+            <Plus className="w-4 h-4" /> Create Coupon
+          </Button>
+        }
+      />
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-border/60 bg-card/60 backdrop-blur-sm">
+        <Card className="border-border bg-card">
           <CardHeader className="pb-2">
             <CardDescription className="text-xs uppercase font-bold tracking-wider">Active Coupons</CardDescription>
             <CardTitle className="text-2xl font-black text-foreground flex items-center justify-between">
@@ -1110,7 +1102,7 @@ export default function AdminCoupons() {
               <Button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-gradient-turf text-primary-foreground font-bold text-xs h-9 px-4"
+                className="text-xs h-9 px-4"
               >
                 {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
                 {editingCoupon ? "Save Changes" : "Create Coupon"}

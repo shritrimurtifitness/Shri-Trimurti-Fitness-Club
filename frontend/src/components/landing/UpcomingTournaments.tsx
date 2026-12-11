@@ -1,8 +1,11 @@
-import { useEffect, useState, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { motion, AnimatePresence, useInView } from "framer-motion";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Trophy, Calendar, Users, ChevronLeft, ChevronRight, IndianRupee } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useContactSettings, optimizeCloudinaryUrl, getCloudinarySrcSet } from "@/hooks/useArenaData";
 import api from "@/lib/api";
 import { format } from "date-fns";
 
@@ -20,81 +23,97 @@ interface FeaturedTournament {
 }
 
 export default function UpcomingTournaments() {
-  const [tournaments, setTournaments] = useState<FeaturedTournament[]>([]);
-  const [loading, setLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
-
+  const [inView, setInView] = useState(false);
+  const { data: settings } = useContactSettings();
   const containerRef = useRef<HTMLElement>(null);
-  const inView = useInView(containerRef, { amount: 0.3 });
 
   useEffect(() => {
-    api.get("/tournaments/featured")
-      .then((res) => {
-        setTournaments(res.data || []);
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => setInView(entry.isIntersecting),
+      { threshold: 0.25 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
-  // Auto-scroll only when visible
+  const { data: tournaments = [], isLoading } = useQuery<FeaturedTournament[]>({
+    queryKey: ["featured-tournaments"],
+    queryFn: async () => {
+      const res = await api.get("/tournaments/featured");
+      return Array.isArray(res.data) ? res.data : [];
+    },
+    staleTime: 60_000,
+    retry: 1,
+  });
+
   useEffect(() => {
     if (tournaments.length <= 1 || !inView) return;
     const timer = setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % tournaments.length);
-    }, 5000);
+    }, 6000);
     return () => clearInterval(timer);
   }, [tournaments.length, inView]);
 
-  if (loading) {
+  const cleanPhone = (settings?.phone || "+919595153006").replace(/[^0-9]/g, "");
+
+  if (isLoading) {
     return (
-      <section id="tournaments" ref={containerRef} className="py-12 bg-card/30 border-y border-border">
-        <div className="max-w-7xl mx-auto px-4 md:px-8">
-          <div className="flex items-center gap-2 mb-8">
-            <Trophy className="w-5 h-5 text-amber-500" />
-            <h2 className="text-2xl font-heading font-bold text-foreground">Featured Tournaments</h2>
-          </div>
-          <div className="relative w-full h-[380px] md:h-[480px] rounded-3xl overflow-hidden bg-muted animate-pulse" />
+      <section id="tournaments" ref={containerRef} className="py-10 bg-surface border-y border-border">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <Skeleton className="h-24 rounded-lg" />
         </div>
       </section>
     );
   }
 
-  // Graceful banner if no upcoming tournaments currently published
+  // Compact horizontal announcement strip when no live tournaments are scheduled
   if (tournaments.length === 0) {
     return (
-      <section id="tournaments" ref={containerRef} className="py-12 bg-card/30 border-y border-border">
-        <div className="max-w-7xl mx-auto px-4 md:px-8">
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-2.5">
-              <Trophy className="w-5 h-5 text-amber-500" />
-              <h2 className="text-2xl font-heading font-bold text-foreground">Arena Tournaments</h2>
+      <section id="tournaments" ref={containerRef} className="py-10 sm:py-12 bg-surface border-y border-border">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div className="flex items-start gap-3.5 max-w-2xl">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-border bg-card text-gold mt-0.5">
+                <Trophy className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="text-overline uppercase tracking-[0.1em] text-muted-foreground font-semibold">
+                  Events &amp; Leagues
+                </p>
+                <h2 className="font-heading text-xl sm:text-2xl font-bold text-foreground mt-0.5">
+                  Host a Local Cup or Corporate Tournament
+                </h2>
+                <p className="text-xs sm:text-sm text-muted-foreground mt-1 leading-relaxed">
+                  No open league registrations are active right now. Reserve multi-hour or full-day blocks
+                  for knockout cricket and football tournaments directly with the arena desk.
+                </p>
+              </div>
             </div>
-            <span className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Community Leagues</span>
-          </div>
 
-          <div className="relative w-full rounded-2xl md:rounded-3xl border border-dashed border-primary/30 bg-primary/5 p-8 md:p-12 text-center overflow-hidden">
-            <div className="max-w-xl mx-auto">
-              <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto mb-4">
-                <Trophy className="w-6 h-6 text-primary" />
-              </div>
-              <h3 className="font-heading font-bold text-xl md:text-2xl text-foreground mb-2">
-                New Tournaments Coming Soon!
-              </h3>
-              <p className="text-sm md:text-base text-muted-foreground mb-6">
-                We regularly host Cricket and Football tournaments with cash prizes and trophies. Stay tuned or organize your own private tournament with us.
-              </p>
-              <div className="flex flex-wrap justify-center gap-3">
-                <Link to="/book">
-                  <Button size="sm" className="bg-gradient-turf text-primary-foreground font-bold">
-                    Book Arena for Practice
-                  </Button>
-                </Link>
-                <a href="#contact-section">
-                  <Button size="sm" variant="outline" className="border-border">
-                    Host a Corporate Tournament
-                  </Button>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <Button asChild variant="outline" size="default" className="font-semibold">
+                <a
+                  href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+                    "Hi Shri Trimurti Fitness Club, I want to inquire about hosting a tournament.",
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Inquire on WhatsApp
                 </a>
-              </div>
+              </Button>
+              <Button asChild size="default" className="font-semibold">
+                <Link to="/book">
+                  Book Practice Slot
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
             </div>
           </div>
         </div>
@@ -102,125 +121,113 @@ export default function UpcomingTournaments() {
     );
   }
 
-  const current = tournaments[currentIndex];
+  const safeIdx = currentIndex % tournaments.length;
+  const current = tournaments[safeIdx];
   const isFull = current.registered_teams >= current.max_teams;
 
   return (
-    <section id="tournaments" ref={containerRef} className="py-12 bg-card/30 border-y border-border">
-      <div className="max-w-7xl mx-auto px-4 md:px-8">
-        <div className="flex items-center gap-2 mb-8">
-          <Trophy className="w-5 h-5 text-amber-500" />
-          <h2 className="text-2xl font-heading font-bold text-foreground">Featured Tournaments</h2>
-          <div className="ml-auto flex gap-2">
-            <Button
-              variant="outline"
-              size="icon"
-              className="w-8 h-8 rounded-full border-border"
-              onClick={() => setCurrentIndex((p) => (p === 0 ? tournaments.length - 1 : p - 1))}
-              aria-label="Previous tournament"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              className="w-8 h-8 rounded-full border-border"
-              onClick={() => setCurrentIndex((p) => (p + 1) % tournaments.length)}
-              aria-label="Next tournament"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </Button>
+    <section id="tournaments" ref={containerRef} className="py-14 sm:py-18 bg-surface border-y border-border">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex items-end justify-between gap-4 mb-6">
+          <div>
+            <p className="text-overline uppercase tracking-[0.1em] text-gold font-semibold mb-1.5">
+              Events &amp; Leagues
+            </p>
+            <h2 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+              Upcoming Tournaments
+            </h2>
           </div>
-        </div>
 
-        <div className="relative w-full h-[400px] md:h-[500px] rounded-3xl overflow-hidden group bg-zinc-950">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={current.id}
-              initial={{ opacity: 0, scale: 1.04 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.5 }}
-              className="absolute inset-0 w-full h-full"
-            >
-              <img
-                src={current.banner_image || "https://images.unsplash.com/photo-1518605368461-1ee12523f05d?q=80&w=2670&auto=format&fit=crop"}
-                className="w-full h-full object-cover"
-                alt={current.name}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/75 to-transparent" />
-              <div className="absolute inset-0 bg-gradient-to-r from-zinc-950/90 via-transparent to-transparent hidden md:block" />
-
-              <div className="absolute inset-0 p-6 md:p-12 flex flex-col justify-end md:justify-center md:items-start max-w-3xl">
-                <motion.div
-                  initial={{ y: 20, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  transition={{ delay: 0.15, duration: 0.4 }}
-                >
-                  <div className="flex flex-wrap items-center gap-2 mb-4">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-500 text-xs font-bold uppercase tracking-wider">
-                      <Trophy className="w-3.5 h-3.5" /> Featured Event
-                    </span>
-
-                    {current.entry_fee > 0 && (
-                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 text-xs font-bold">
-                        <IndianRupee className="w-3 h-3" />
-                        {current.entry_fee} Entry
-                      </span>
-                    )}
-
-                    {isFull && (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-destructive/20 border border-destructive/30 text-destructive text-xs font-bold uppercase tracking-wider">
-                        🚨 Sold Out
-                      </span>
-                    )}
-                  </div>
-
-                  <h3 className="text-3xl md:text-5xl font-heading font-black text-white mb-4 leading-tight">
-                    {current.name}
-                  </h3>
-
-                  <div className="flex flex-wrap gap-4 md:gap-8 mb-8 text-sm md:text-base">
-                    <div className="flex items-center gap-2 text-zinc-300">
-                      <Calendar className="w-4 h-4 text-primary" />
-                      <span>{format(new Date(current.start_date), "MMM d, yyyy")}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-zinc-300">
-                      <Users className="w-4 h-4 text-primary" />
-                      <span>{current.max_teams} Teams Max ({current.registered_teams || 0} Registered)</span>
-                    </div>
-                    {current.prize && (
-                      <div className="flex items-center gap-2 text-zinc-300 font-bold">
-                        <span className="text-emerald-400">Prize Pool:</span> {current.prize}
-                      </div>
-                    )}
-                  </div>
-
-                  <Link to={`/tournaments/${current.id}`}>
-                    <Button className="h-12 px-8 rounded-full font-bold text-base gap-2 bg-gradient-turf text-white shadow-lg shadow-primary/25 hover:shadow-primary/40 transition-all hover:-translate-y-0.5">
-                      {isFull ? "View Tournament Details" : "View Details & Register"} <ArrowRight className="w-4 h-4" />
-                    </Button>
-                  </Link>
-                </motion.div>
-              </div>
-            </motion.div>
-          </AnimatePresence>
-
-          {/* Dots Indicator */}
           {tournaments.length > 1 && (
-            <div className="absolute bottom-6 left-0 right-0 flex justify-center gap-2 z-10">
-              {tournaments.map((t, idx) => (
-                <button
-                  key={t.id}
-                  onClick={() => setCurrentIndex(idx)}
-                  aria-label={`Go to tournament ${idx + 1}`}
-                  className={`h-1.5 rounded-full transition-all duration-300 ${
-                    idx === currentIndex ? "w-8 bg-primary" : "w-2 bg-white/30 hover:bg-white/50"
-                  }`}
-                />
-              ))}
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-9 w-9"
+                onClick={() => setCurrentIndex((p) => (p === 0 ? tournaments.length - 1 : p - 1))}
+                aria-label="Previous tournament"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-9 w-9"
+                onClick={() => setCurrentIndex((p) => (p + 1) % tournaments.length)}
+                aria-label="Next tournament"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
             </div>
           )}
+        </div>
+
+        <div className="relative overflow-hidden rounded-xl border border-border bg-[#101814] text-white min-h-[360px] sm:min-h-[420px] flex items-end">
+          {current.banner_image && (
+            <img
+              src={optimizeCloudinaryUrl(current.banner_image, 1600, { aspectRatio: "16:9", gravity: "auto" })}
+              srcSet={getCloudinarySrcSet(current.banner_image, [800, 1200, 1600], { aspectRatio: "16:9", gravity: "auto" })}
+              sizes="(max-width: 1279px) 100vw, 1280px"
+              alt={current.name}
+              loading="lazy"
+              decoding="async"
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-[#0C1410]/95 via-[#0C1410]/70 to-[#0C1410]/30"
+          />
+
+          <div className="relative z-10 w-full p-6 sm:p-10 max-w-3xl space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="lime" shape="square" className="text-[11px] uppercase tracking-wider">
+                {current.sport_type}
+              </Badge>
+              {current.entry_fee > 0 && (
+                <Badge variant="outline" shape="square" className="border-white/25 text-white bg-black/30 tabular-nums">
+                  <IndianRupee className="h-3 w-3" /> {current.entry_fee} Entry
+                </Badge>
+              )}
+              {isFull && (
+                <Badge variant="destructive" shape="square">
+                  Sold Out
+                </Badge>
+              )}
+            </div>
+
+            <h3 className="font-heading text-3xl sm:text-4xl lg:text-5xl font-bold leading-tight text-white">
+              {current.name}
+            </h3>
+
+            <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs sm:text-sm text-white/85 tabular-nums">
+              <span className="flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 text-lime" aria-hidden="true" />
+                {format(new Date(current.start_date), "MMM d, yyyy")}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Users className="h-4 w-4 text-lime" aria-hidden="true" />
+                {current.registered_teams || 0} / {current.max_teams} Teams
+              </span>
+              {current.prize && (
+                <span className="flex items-center gap-1.5 font-semibold text-white">
+                  <Trophy className="h-4 w-4 text-gold" aria-hidden="true" />
+                  Prize: {current.prize}
+                </span>
+              )}
+            </div>
+
+            <div className="pt-2">
+              <Button asChild variant="athletic" size="lg" className="font-bold">
+                <Link to={`/tournaments/${current.id}`}>
+                  {isFull ? "View Tournament Details" : "View Details & Register"}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </section>

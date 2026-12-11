@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import api from "@/lib/api";
 import { DatePicker } from "@/components/ui/date-picker";
 import { useSocket } from "@/hooks/useSocket";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 interface Facility {
   id: string;
@@ -84,7 +85,7 @@ export default function AdminTables() {
   const fetchSessions = async () => {
     try {
       const res = await api.get("/sessions");
-      setSessions(res.data);
+      setSessions(Array.isArray(res.data) ? res.data : []);
     } catch { toast.error("Failed to load sessions"); }
   };
 
@@ -93,7 +94,7 @@ export default function AdminTables() {
   const fetchHistory = async () => {
     try {
       const res = await api.get("/sessions/history");
-      setHistory(res.data);
+      setHistory(Array.isArray(res.data) ? res.data : []);
     } catch { /* silent */ }
   };
 
@@ -200,6 +201,10 @@ export default function AdminTables() {
 
   return (
     <div className="space-y-6">
+      <AdminPageHeader
+        title="Live Tables"
+        description="Start hourly session timers, monitor active play, and generate final table bills."
+      />
       {/* Idle Tables - Ready to Start */}
       {facilities.map(fac => {
         const count = fac.table_count || 1;
@@ -220,11 +225,8 @@ export default function AdminTables() {
                   return (
                     <div key={num} className="rounded-xl border-2 border-green-500 bg-green-500/10 p-4 flex flex-col shadow-sm">
                       <div className="flex items-center gap-2 mb-2">
-                        <div className="relative">
-                          <div className="w-2 h-2 rounded-full bg-green-400"></div>
-                          <div className="w-2 h-2 rounded-full bg-green-400 absolute top-0 left-0 animate-ping"></div>
-                        </div>
-                        <span className="text-green-400 text-[10px] uppercase tracking-wider font-bold">Live Now</span>
+                        <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
+                        <span className="text-emerald-600 dark:text-emerald-400 text-[10px] uppercase tracking-wider font-bold">Live Now</span>
                       </div>
                       <h4 className="font-heading font-bold text-foreground text-sm mb-0.5">Table #{num}</h4>
                       <p className="text-[10px] text-muted-foreground mb-2 truncate" title={runningSession.customer_name}>
@@ -250,7 +252,7 @@ export default function AdminTables() {
                   <div key={num} className="rounded-xl border border-border bg-card p-4 flex flex-col hover:border-primary/30 transition-colors">
                     <h4 className="font-heading font-bold text-foreground text-sm mb-1">Table #{num}</h4>
                     <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-3">Idle • Ready</p>
-                    <Button size="sm" onClick={() => openStartDialog(fac, num)} className="w-full bg-gradient-turf text-primary-foreground text-xs mt-auto">
+                    <Button size="sm" onClick={() => openStartDialog(fac, num)} className="w-full text-xs mt-auto">
                       <Play className="w-3 h-3 mr-1.5" /> Start
                     </Button>
                   </div>
@@ -477,7 +479,7 @@ export default function AdminTables() {
           )}
           <DialogFooter className="flex gap-2">
             <Button variant="outline" onClick={() => setBillOpen(false)} className="flex-1">Cancel</Button>
-            <Button onClick={confirmStopSession} className="flex-1 bg-gradient-turf text-primary-foreground shadow-turf">
+            <Button onClick={confirmStopSession} className="flex-1">
               Confirm Payment
             </Button>
           </DialogFooter>
@@ -503,7 +505,7 @@ export default function AdminTables() {
           </div>
           <DialogFooter className="flex gap-2">
             <Button variant="outline" onClick={() => setStartOpen(false)} className="flex-1">Cancel</Button>
-            <Button onClick={confirmStartSession} className="flex-1 bg-gradient-turf text-primary-foreground shadow-turf">
+            <Button onClick={confirmStartSession} className="flex-1">
               <Play className="w-4 h-4 mr-2" /> Start Timer
             </Button>
           </DialogFooter>

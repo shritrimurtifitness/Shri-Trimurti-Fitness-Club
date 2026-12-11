@@ -2,15 +2,17 @@ import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import Navbar from "@/components/Navbar";
 import HeroSection from "@/components/landing/HeroSection";
-import UpcomingTournaments from "@/components/landing/UpcomingTournaments";
-import HowItWorksSection from "@/components/landing/HowItWorksSection";
+import QuickBookingSection from "@/components/landing/QuickBookingSection";
 import FacilitiesSection from "@/components/landing/FacilitiesSection";
-import FeaturesSection from "@/components/landing/FeaturesSection";
 import PricingSection from "@/components/landing/PricingSection";
+import AboutSection from "@/components/landing/AboutSection";
+import FeaturesSection from "@/components/landing/FeaturesSection";
+import UpcomingTournaments from "@/components/landing/UpcomingTournaments";
 import GallerySection from "@/components/landing/GallerySection";
 import TestimonialsSection from "@/components/landing/TestimonialsSection";
 import FAQSection from "@/components/landing/FAQSection";
 import ContactSection from "@/components/landing/ContactSection";
+import FinalCTASection from "@/components/landing/FinalCTASection";
 import FooterSection from "@/components/landing/FooterSection";
 import WhatsAppFloat from "@/components/WhatsAppFloat";
 
@@ -35,16 +37,20 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-background overflow-x-hidden relative">
       <Navbar />
-      <HeroSection />
-      <UpcomingTournaments />
-      <HowItWorksSection />
-      <FacilitiesSection />
-      <FeaturesSection />
-      <PricingSection />
-      <GallerySection />
-      <TestimonialsSection />
-      <FAQSection />
-      <ContactSection />
+      <main>
+        <HeroSection />
+        <QuickBookingSection />
+        <FacilitiesSection />
+        <PricingSection />
+        <AboutSection />
+        <FeaturesSection />
+        <UpcomingTournaments />
+        <GallerySection />
+        <TestimonialsSection />
+        <FAQSection />
+        <ContactSection />
+        <FinalCTASection />
+      </main>
       <FooterSection />
       <WhatsAppFloat />
     </div>

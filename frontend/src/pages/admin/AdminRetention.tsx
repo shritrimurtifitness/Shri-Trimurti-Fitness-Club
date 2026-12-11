@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Users, Sparkles, Send, Clock, Calendar, CheckCircle2, AlertTriangle, RefreshCw, MessageSquare, ExternalLink, ShieldCheck } from "lucide-react";
 import { useSocket } from "@/hooks/useSocket";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 interface RetentionLog {
   id: string;
@@ -109,32 +110,21 @@ export default function AdminRetention() {
 
   return (
     <div className="space-y-6 w-full max-w-full overflow-hidden">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/50 pb-5 min-w-0">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">Squad Retention & Churn Predictor</h1>
-            <Badge variant="outline" className="text-xs bg-primary/10 text-primary border-primary/20 flex items-center gap-1 shrink-0">
-              <Sparkles className="w-3 h-3" />
-              <span>AI & SQL Powered</span>
-            </Badge>
-          </div>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Detects regular teams inactive for 10–14 days, checks upcoming weekend slot availability, and generates 1-tap WhatsApp invites.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0">
+      <AdminPageHeader
+        title="Squad Retention"
+        description="Identify regular teams inactive for 10–14 days, check weekend slot availability, and send 1-tap WhatsApp invites."
+        actions={
           <Button
             onClick={runAnalysis}
             disabled={analyzing}
-            className="w-full sm:w-auto gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-md text-xs sm:text-sm"
+            size="sm"
+            className="w-full sm:w-auto gap-2"
           >
             <RefreshCw className={`w-4 h-4 ${analyzing ? "animate-spin" : ""}`} />
             <span>{analyzing ? "Analyzing Database..." : "Run Live Churn Check"}</span>
           </Button>
-        </div>
-      </div>
+        }
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

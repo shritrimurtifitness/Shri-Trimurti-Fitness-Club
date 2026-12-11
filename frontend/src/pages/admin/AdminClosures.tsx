@@ -27,6 +27,7 @@ import {
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { format } from "date-fns";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 interface Closure {
   id: number;
@@ -74,8 +75,8 @@ export default function AdminClosures() {
         api.get('/admin/closures'),
         api.get('/admin/closures/blocks')
       ]);
-      setClosures(closuresRes.data);
-      setBlocks(blocksRes.data || []);
+      setClosures(Array.isArray(closuresRes.data) ? closuresRes.data : []);
+      setBlocks(Array.isArray(blocksRes.data) ? blocksRes.data : []);
     } catch (err) {
       toast.error("Failed to fetch closures");
     } finally {
@@ -176,18 +177,15 @@ export default function AdminClosures() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-black tracking-tighter text-foreground flex items-center gap-3">
-            <Lock className="w-8 h-8 text-primary" /> Dynamic Closures
-          </h1>
-          <p className="text-muted-foreground mt-1">Block specific dates, date ranges, or pause bookings indefinitely across all channels (including manual).</p>
-        </div>
+      <AdminPageHeader
+        title="Dynamic Closures"
+        description="Block specific dates, date ranges, or pause bookings across all channels including manual entries."
+      />
 
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
           <Dialog open={isAddingBlock} onOpenChange={setIsAddingBlock}>
             <DialogTrigger asChild>
-              <Button variant="destructive" className="font-bold shadow-lg shadow-destructive/20 gap-2">
+              <Button variant="destructive" size="sm" className="gap-1.5">
                 <ShieldAlert className="w-4 h-4" /> Block Date Range / Infinite
               </Button>
             </DialogTrigger>
@@ -283,7 +281,7 @@ export default function AdminClosures() {
 
           <Dialog open={isAdding} onOpenChange={setIsAdding}>
             <DialogTrigger asChild>
-              <Button className="bg-gradient-turf text-primary-foreground font-bold shadow-lg shadow-primary/20 gap-2">
+              <Button size="sm" className="gap-1.5">
                 <Plus className="w-4 h-4" /> Single Date Closure
               </Button>
             </DialogTrigger>
@@ -326,7 +324,6 @@ export default function AdminClosures() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-        </div>
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">

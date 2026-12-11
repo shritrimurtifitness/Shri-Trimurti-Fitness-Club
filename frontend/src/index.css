@@ -1,112 +1,148 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: 220 20% 6%;
-    --foreground: 0 0% 95%;
+  /* Floodlit Night (Default Dark Mode — Charcoal #151A17 + Forest #102D20 + Pitch #237A45 + Lime #C9F36B) */
+  :root,
+  .dark {
+    --background: 144 11% 9%;
+    --foreground: 80 14% 95%;
 
-    --card: 220 18% 10%;
-    --card-foreground: 0 0% 95%;
+    --card: 146 12% 12%;
+    --card-foreground: 80 14% 95%;
 
-    --popover: 220 18% 10%;
-    --popover-foreground: 0 0% 95%;
+    --popover: 146 13% 14%;
+    --popover-foreground: 80 14% 95%;
 
-    --primary: 142 76% 36%;
+    --primary: 143 55% 31%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 220 16% 16%;
-    --secondary-foreground: 0 0% 90%;
+    --secondary: 147 11% 17%;
+    --secondary-foreground: 80 14% 92%;
 
-    --muted: 220 14% 14%;
-    --muted-foreground: 220 10% 55%;
+    --muted: 146 10% 15%;
+    --muted-foreground: 145 8% 63%;
 
-    --accent: 84 80% 55%;
-    --accent-foreground: 220 20% 6%;
+    /* Neutral tinted hover surface for Shadcn controls (prevents neon lime menu flashes) */
+    --accent: 148 12% 19%;
+    --accent-foreground: 80 14% 96%;
 
-    --destructive: 0 72% 51%;
+    --destructive: 0 72% 49%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 16% 18%;
-    --input: 220 16% 18%;
-    --ring: 142 76% 36%;
+    --border: 146 10% 21%;
+    --input: 146 10% 21%;
+    --ring: 143 55% 42%;
 
-    --radius: 0.75rem;
+    --radius: 0.5rem;
 
-    --turf: 142 76% 36%;
-    --turf-light: 142 70% 50%;
-    --turf-dark: 142 80% 22%;
-    --turf-glow: 142 76% 36%;
-    --surface: 220 18% 12%;
-    --surface-hover: 220 16% 16%;
+    /* Brand & Athletic Palette Tokens */
+    --forest: 153 48% 12%;
+    --forest-foreground: 0 0% 100%;
+    --pitch: 143 55% 31%;
+    --pitch-foreground: 0 0% 100%;
+    --lime: 79 85% 69%;
+    --lime-foreground: 153 48% 12%;
+    --gold: 38 92% 50%;
+    --gold-foreground: 153 48% 10%;
 
-    --sidebar-background: 220 20% 8%;
-    --sidebar-foreground: 0 0% 90%;
-    --sidebar-primary: 142 76% 36%;
+    /* Semantic Status Tokens */
+    --success: 142 69% 45%;
+    --success-foreground: 153 48% 10%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 153 48% 10%;
+    --info: 199 89% 56%;
+    --info-foreground: 153 48% 10%;
+
+    /* Legacy compatibility mappings */
+    --turf: 143 55% 31%;
+    --turf-light: 79 85% 69%;
+    --turf-dark: 153 48% 12%;
+    --turf-glow: 143 55% 31%;
+    --surface: 146 12% 14%;
+    --surface-hover: 148 12% 19%;
+
+    --sidebar-background: 146 13% 10%;
+    --sidebar-foreground: 80 14% 92%;
+    --sidebar-primary: 143 55% 31%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 16% 14%;
-    --sidebar-accent-foreground: 0 0% 90%;
-    --sidebar-border: 220 16% 18%;
-    --sidebar-ring: 142 76% 36%;
+    --sidebar-accent: 148 12% 17%;
+    --sidebar-accent-foreground: 80 14% 96%;
+    --sidebar-border: 146 10% 19%;
+    --sidebar-ring: 143 55% 42%;
 
-    --gradient-turf: linear-gradient(135deg, hsl(142 76% 36%), hsl(84 80% 55%));
-    --gradient-dark: linear-gradient(180deg, hsl(220 20% 6%), hsl(220 20% 10%));
-    --shadow-turf: 0 0 40px -10px hsl(142 76% 36% / 0.4);
-    --shadow-card: 0 4px 24px -4px hsl(0 0% 0% / 0.3);
+    --shadow-turf: 0 8px 24px -6px hsl(153 48% 4% / 0.45);
+    --shadow-card: 0 1px 3px 0 hsl(0 0% 0% / 0.25);
   }
 
+  /* Daylight Pitch (Light Mode — Off-White #F7F8F4 + White Cards + Forest #102D20 + Pitch #237A45) */
   .light {
-    --background: 0 0% 98%;
-    --foreground: 220 20% 12%;
+    --background: 75 20% 96.5%;
+    --foreground: 144 11% 9%;
 
     --card: 0 0% 100%;
-    --card-foreground: 220 20% 12%;
+    --card-foreground: 144 11% 9%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 220 20% 12%;
+    --popover-foreground: 144 11% 9%;
 
-    --primary: 142 76% 36%;
+    --primary: 143 55% 31%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 220 14% 93%;
-    --secondary-foreground: 220 20% 20%;
+    --secondary: 80 12% 91%;
+    --secondary-foreground: 153 48% 12%;
 
-    --muted: 220 14% 95%;
-    --muted-foreground: 220 10% 40%;
+    --muted: 80 12% 93%;
+    --muted-foreground: 146 8% 38%;
 
-    --accent: 84 80% 45%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 80 14% 90%;
+    --accent-foreground: 144 11% 9%;
 
-    --destructive: 0 72% 51%;
+    --destructive: 0 74% 46%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 14% 88%;
-    --input: 220 14% 88%;
-    --ring: 142 76% 36%;
+    --border: 82 10% 85%;
+    --input: 82 10% 84%;
+    --ring: 143 55% 31%;
 
-    --turf: 142 76% 36%;
-    --turf-light: 142 70% 50%;
-    --turf-dark: 142 80% 22%;
-    --turf-glow: 142 76% 36%;
-    --surface: 220 14% 96%;
-    --surface-hover: 220 14% 92%;
+    /* Brand & Athletic Palette Tokens */
+    --forest: 153 48% 12%;
+    --forest-foreground: 0 0% 100%;
+    --pitch: 143 55% 31%;
+    --pitch-foreground: 0 0% 100%;
+    --lime: 79 85% 69%;
+    --lime-foreground: 153 48% 12%;
+    --gold: 38 92% 45%;
+    --gold-foreground: 0 0% 100%;
 
-    --sidebar-background: 0 0% 97%;
-    --sidebar-foreground: 220 20% 20%;
-    --sidebar-primary: 142 76% 36%;
+    /* Semantic Status Tokens */
+    --success: 142 72% 29%;
+    --success-foreground: 0 0% 100%;
+    --warning: 32 95% 40%;
+    --warning-foreground: 0 0% 100%;
+    --info: 201 90% 36%;
+    --info-foreground: 0 0% 100%;
+
+    /* Legacy compatibility mappings */
+    --turf: 143 55% 31%;
+    --turf-light: 79 85% 69%;
+    --turf-dark: 153 48% 12%;
+    --turf-glow: 143 55% 31%;
+    --surface: 75 18% 94%;
+    --surface-hover: 80 14% 90%;
+
+    --sidebar-background: 75 18% 95%;
+    --sidebar-foreground: 144 11% 14%;
+    --sidebar-primary: 143 55% 31%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 14% 93%;
-    --sidebar-accent-foreground: 220 20% 20%;
-    --sidebar-border: 220 14% 88%;
-    --sidebar-ring: 142 76% 36%;
+    --sidebar-accent: 80 14% 90%;
+    --sidebar-accent-foreground: 144 11% 9%;
+    --sidebar-border: 82 10% 85%;
+    --sidebar-ring: 143 55% 31%;
 
-    --gradient-turf: linear-gradient(135deg, hsl(142 76% 36%), hsl(84 80% 55%));
-    --gradient-dark: linear-gradient(180deg, hsl(0 0% 98%), hsl(220 14% 95%));
-    --shadow-turf: 0 0 40px -10px hsl(142 76% 36% / 0.3);
-    --shadow-card: 0 4px 24px -4px hsl(0 0% 0% / 0.08);
+    --shadow-turf: 0 8px 24px -6px hsl(153 48% 12% / 0.14);
+    --shadow-card: 0 1px 3px 0 hsl(153 30% 10% / 0.06);
   }
 }
 
@@ -114,15 +150,27 @@
   * {
     @apply border-border;
   }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     @apply bg-background text-foreground font-sans antialiased overflow-x-hidden;
-    font-family: 'Inter', sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Space Grotesk', sans-serif;
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.02em;
   }
-  
-  /* Custom Scrollbar for all overflow elements */
+
+  /* Custom subtle scrollbars */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -135,7 +183,7 @@
     border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--muted-foreground));
+    background: hsl(var(--muted-foreground) / 0.6);
   }
   * {
     scrollbar-width: thin;
@@ -144,40 +192,54 @@
 }
 
 @layer utilities {
+  /* Numeric alignment for prices, time slots, and dashboard metrics */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Restrained brand emphasis (compatible with existing pages) */
   .text-gradient-turf {
     @apply bg-clip-text text-transparent;
-    background-image: linear-gradient(135deg, hsl(142 76% 36%), hsl(84 80% 55%));
+    background-image: linear-gradient(135deg, hsl(143 60% 50%), hsl(79 85% 69%));
   }
+
+  .light .text-gradient-turf {
+    background-image: linear-gradient(135deg, hsl(153 48% 14%), hsl(143 55% 31%));
+  }
+
   .bg-gradient-turf {
-    background-image: linear-gradient(135deg, hsl(142 76% 36%), hsl(84 80% 55%));
+    background-color: hsl(var(--primary));
+    background-image: linear-gradient(135deg, hsl(143 55% 31%), hsl(150 52% 24%));
   }
+
   .bg-gradient-turf-dark {
-    background-image: linear-gradient(135deg, hsl(142 80% 22%), hsl(142 76% 36%));
+    background-color: hsl(var(--forest));
+    background-image: linear-gradient(135deg, hsl(153 48% 12%), hsl(143 55% 24%));
   }
+
+  /* Crisp structural shadows replacing neon halos */
   .shadow-turf {
-    box-shadow: 0 0 40px -10px hsl(142 76% 36% / 0.4);
+    box-shadow: var(--shadow-turf);
   }
   .shadow-turf-lg {
-    box-shadow: 0 0 60px -10px hsl(142 76% 36% / 0.5);
+    box-shadow: 0 12px 32px -8px hsl(153 48% 6% / 0.35);
   }
   .glow-turf {
-    box-shadow: 0 0 20px hsl(142 76% 36% / 0.3), 0 0 60px hsl(142 76% 36% / 0.1);
+    box-shadow: var(--shadow-card);
   }
-  .animate-float {
-    animation: float 6s ease-in-out infinite;
-  }
-  .animate-pulse-glow {
-    animation: pulse-glow 2s ease-in-out infinite;
-  }
+
+  /* Clean elevated surfaces replacing glassmorphism */
   .glass {
-    @apply bg-card/90 border border-border/50 md:bg-card/80 md:backdrop-blur-xl;
+    @apply bg-card border border-border;
   }
   .glass-strong {
-    @apply bg-card/95 border border-border/60 md:bg-card/90 md:backdrop-blur-2xl;
+    @apply bg-card border border-border shadow-sm;
   }
+
   .hero-text-shadow {
-    text-shadow: 0 2px 20px hsl(var(--background) / 0.6), 0 1px 3px hsl(var(--background) / 0.4);
+    text-shadow: 0 2px 12px hsl(0 0% 0% / 0.45);
   }
+
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
   }
@@ -187,7 +249,6 @@
   }
 }
 
-/* Disable expensive animations & blurs on small screens for smooth UX */
 @media (max-width: 767px) {
   .mobile-no-anim {
     animation: none !important;
@@ -199,14 +260,30 @@
   }
 }
 
-@keyframes float {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-20px); }
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
-@keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 20px hsl(142 76% 36% / 0.3); }
-  50% { box-shadow: 0 0 40px hsl(142 76% 36% / 0.6); }
+@keyframes hero-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-hero-enter {
+  animation: hero-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Circular Stadium Wave Theme Transition */

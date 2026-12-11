@@ -7,15 +7,26 @@ export default {
   theme: {
     container: {
       center: true,
-      padding: "2rem",
+      padding: {
+        DEFAULT: "1rem",
+        sm: "1.5rem",
+        lg: "2rem",
+      },
       screens: {
-        "2xl": "1400px",
+        "2xl": "1280px",
       },
     },
     extend: {
       fontFamily: {
-        sans: ["Inter", "sans-serif"],
-        heading: ["Space Grotesk", "sans-serif"],
+        sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
+        heading: ["Space Grotesk", "system-ui", "-apple-system", "sans-serif"],
+        mono: ["ui-monospace", "SFMono-Regular", "Menlo", "Monaco", "Consolas", "monospace"],
+      },
+      fontSize: {
+        display: ["3.5rem", { lineHeight: "1.06", letterSpacing: "-0.03em", fontWeight: "700" }],
+        "page-title": ["2.5rem", { lineHeight: "1.12", letterSpacing: "-0.025em", fontWeight: "700" }],
+        "section-title": ["2rem", { lineHeight: "1.18", letterSpacing: "-0.02em", fontWeight: "700" }],
+        overline: ["0.6875rem", { lineHeight: "1.2", letterSpacing: "0.08em", fontWeight: "600" }],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -51,6 +62,37 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        // Brand tokens
+        forest: {
+          DEFAULT: "hsl(var(--forest))",
+          foreground: "hsl(var(--forest-foreground))",
+        },
+        pitch: {
+          DEFAULT: "hsl(var(--pitch))",
+          foreground: "hsl(var(--pitch-foreground))",
+        },
+        lime: {
+          DEFAULT: "hsl(var(--lime))",
+          foreground: "hsl(var(--lime-foreground))",
+        },
+        gold: {
+          DEFAULT: "hsl(var(--gold))",
+          foreground: "hsl(var(--gold-foreground))",
+        },
+        // Semantic status tokens
+        success: {
+          DEFAULT: "hsl(var(--success))",
+          foreground: "hsl(var(--success-foreground))",
+        },
+        warning: {
+          DEFAULT: "hsl(var(--warning))",
+          foreground: "hsl(var(--warning-foreground))",
+        },
+        info: {
+          DEFAULT: "hsl(var(--info))",
+          foreground: "hsl(var(--info-foreground))",
+        },
+        // Legacy compatibility tokens
         turf: {
           DEFAULT: "hsl(var(--turf))",
           light: "hsl(var(--turf-light))",
@@ -72,9 +114,14 @@ export default {
         },
       },
       borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        xl: "1rem", // 16px hard ceiling for hero media & modals
+        lg: "0.75rem", // 12px cards & dialogs
+        md: "0.5rem", // 8px buttons, inputs, controls
+        sm: "0.375rem", // 6px compact badges & chips
+      },
+      boxShadow: {
+        xs: "0 1px 2px 0 hsl(153 35% 6% / 0.08)",
+        elevated: "0 10px 28px -8px hsl(153 35% 6% / 0.22)",
       },
       keyframes: {
         "accordion-down": {
@@ -87,8 +134,8 @@ export default {
         },
       },
       animation: {
-        "accordion-down": "accordion-down 0.2s ease-out",
-        "accordion-up": "accordion-up 0.2s ease-out",
+        "accordion-down": "accordion-down 0.2s cubic-bezier(0.22, 1, 0.36, 1)",
+        "accordion-up": "accordion-up 0.2s cubic-bezier(0.22, 1, 0.36, 1)",
       },
     },
   },

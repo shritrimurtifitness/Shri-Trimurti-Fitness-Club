@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import { useSocket } from "@/hooks/useSocket";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 export default function AdminFacilities() {
   const [facilities, setFacilities] = useState<any[]>([]);
@@ -181,19 +182,27 @@ export default function AdminFacilities() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl bg-card border border-border overflow-hidden">
-        <button
-          onClick={() => setIsFormExpanded(!isFormExpanded)}
-          className="w-full flex items-center justify-between p-4 sm:p-5 hover:bg-muted/30 transition-colors"
-        >
-          <h3 className="font-heading font-semibold text-foreground">Add New Sports Event</h3>
-          <div className="p-1 rounded-md bg-secondary text-muted-foreground">
-            {isFormExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </div>
-        </button>
+      <AdminPageHeader
+        title="Sports & Facilities"
+        description="Configure active venues, hours, pricing matrices, and images."
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setIsFormExpanded((prev) => !prev)}
+            className="gap-1.5 font-semibold"
+          >
+            <Plus className="w-4 h-4" />
+            {isFormExpanded ? "Hide Add Form" : "Add Facility"}
+          </Button>
+        }
+      />
 
-        {isFormExpanded && (
-        <div className="p-4 sm:p-5 pt-0 sm:pt-0 border-t border-border/50">
+      {isFormExpanded && (
+      <div className="rounded-xl bg-card border border-border overflow-hidden">
+        <div className="p-4 sm:p-5">
+          <h3 className="font-heading font-semibold text-base text-foreground mb-1">Add New Sports Facility</h3>
+          <p className="text-xs text-muted-foreground mb-4">Hourly templates will auto-sync for the selected opening and closing hours.</p>
           <form onSubmit={handleAdd} className="flex flex-col gap-4 mt-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1.5">
@@ -292,21 +301,28 @@ export default function AdminFacilities() {
               </label>
             </div>
             <div className="flex justify-end pt-2">
-              <Button type="submit" className="w-full sm:w-auto bg-gradient-turf text-primary-foreground font-bold shadow-turf h-11 px-8">
-                <Plus className="w-5 h-5 mr-2" /> Add Selection
+              <Button type="submit" className="w-full sm:w-auto font-semibold h-10 px-6">
+                <Plus className="w-4 h-4 mr-1.5" /> Add Facility
               </Button>
             </div>
           </form>
         </div>
-      )}
       </div>
+      )}
 
-      {/* Facilities Header & Status Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
-        <div>
-          <h3 className="font-heading font-semibold text-lg text-foreground">Sports & Facilities</h3>
-          <p className="text-xs text-muted-foreground">Manage active status, pricing, and operating rules.</p>
-        </div>
+      {/* Facilities Filter */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+        <p className="text-xs font-medium text-muted-foreground">
+          Showing{" "}
+          {facilities.filter((f) =>
+            filterStatus === "active"
+              ? f.is_active !== false
+              : filterStatus === "disabled"
+              ? f.is_active === false
+              : true
+          ).length}{" "}
+          of {facilities.length} venues
+        </p>
         <div className="flex items-center gap-1.5 bg-muted/50 p-1 rounded-lg border border-border/50 text-xs self-start sm:self-auto">
           <button
             type="button"
@@ -361,12 +377,12 @@ export default function AdminFacilities() {
                   {/* Status Overlay Badge */}
                   <div className="absolute top-2.5 left-2.5 z-10">
                     {isActive ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md border border-emerald-500/40 text-[10px] font-bold text-emerald-400 shadow-lg">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-black/75 border border-emerald-500/40 text-[10px] font-semibold text-emerald-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                         Live on Site
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/85 backdrop-blur-md border border-zinc-700 text-[10px] font-bold text-zinc-400 shadow-lg">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-black/80 border border-zinc-700 text-[10px] font-semibold text-zinc-400">
                         Hidden from Public
                       </span>
                     )}
@@ -397,7 +413,7 @@ export default function AdminFacilities() {
                     <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
                       <Layers className="w-5 h-5 text-primary" />
                     </div>
-                    <Button size="sm" variant="ghost" className="text-destructive h-8 w-8 p-0 hover:bg-destructive/10" onClick={() => handleDelete(f.id)}>
+                    <Button size="sm" variant="ghost" aria-label={`Delete ${f.name}`} className="text-destructive h-8 w-8 p-0 hover:bg-destructive/10" onClick={() => handleDelete(f.id)}>
                       <Trash2 className="w-4 h-4" />
                     </Button>
                   </div>
@@ -414,9 +430,9 @@ export default function AdminFacilities() {
                     isActive ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-muted/40 border-border/60'
                   }`}>
                     <div className="flex items-center gap-2">
-                      <div className={`w-2 h-2 rounded-full ${isActive ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-500'}`} />
+                      <div className={`w-2 h-2 rounded-full ${isActive ? 'bg-success' : 'bg-muted-foreground/50'}`} />
                       <div className="flex flex-col">
-                        <span className={`text-xs font-bold leading-tight ${isActive ? 'text-emerald-500' : 'text-muted-foreground'}`}>
+                        <span className={`text-xs font-semibold leading-tight ${isActive ? 'text-success' : 'text-muted-foreground'}`}>
                           {isActive ? 'Enabled (Visible)' : 'Disabled (Hidden)'}
                         </span>
                         <span className="text-[10px] text-muted-foreground">
@@ -463,7 +479,7 @@ export default function AdminFacilities() {
             <div className="bg-muted/20 border border-border/50 px-3 py-2 rounded-md mb-3 flex items-center justify-between">
               <span className="text-muted-foreground font-semibold text-xs tracking-wider uppercase flex items-center gap-1.5"><Clock className="w-3 h-3" /> Hours</span>
               <div className="flex items-center gap-1">
-                <select className="bg-transparent border border-border rounded px-1.5 py-0.5 text-xs text-foreground font-medium w-[70px]"
+                <select aria-label={`${f.name} opening hour`} className="bg-transparent border border-border rounded px-1.5 py-0.5 text-xs text-foreground font-medium w-[70px]"
                   value={f.opening_hour ?? 6}
                   onChange={async (e) => {
                     try {
@@ -477,7 +493,7 @@ export default function AdminFacilities() {
                   ))}
                 </select>
                 <span className="text-muted-foreground text-xs">→</span>
-                <select className="bg-transparent border border-border rounded px-1.5 py-0.5 text-xs text-foreground font-medium w-[70px]"
+                <select aria-label={`${f.name} closing hour`} className="bg-transparent border border-border rounded px-1.5 py-0.5 text-xs text-foreground font-medium w-[70px]"
                   value={f.closing_hour ?? 23}
                   onChange={async (e) => {
                     try {
@@ -605,7 +621,7 @@ export default function AdminFacilities() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsPricingModalOpen(false)}>Cancel</Button>
-            <Button onClick={handleSavePricing} className="bg-gradient-turf text-primary-foreground shadow-turf">Sync Updates</Button>
+            <Button onClick={handleSavePricing} className="font-semibold">Sync Updates</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

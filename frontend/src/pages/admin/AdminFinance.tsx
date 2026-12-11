@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { format, startOfMonth } from "date-fns";
 import { AdminDateFilter } from "@/components/admin/AdminDateFilter";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 import { cn } from "@/lib/utils";
 
 const COLORS = ["#10b981", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6"];
@@ -56,8 +57,8 @@ export default function AdminFinance() {
         api.get(`/analytics/finance?startDate=${start}&endDate=${end}`),
         api.get(`/expenses?startDate=${start}&endDate=${end}`)
       ]);
-      setData(finRes.data);
-      setExpenses(expRes.data);
+      setData(finRes.data || {});
+      setExpenses(Array.isArray(expRes.data) ? expRes.data : []);
     } catch (e) {
       console.error("Failed to fetch finance data", e);
       toast.error("Failed to sync financial data");
@@ -138,9 +139,15 @@ export default function AdminFinance() {
 
   if (loading && !data) {
     return (
-      <div className="flex flex-col items-center justify-center h-[60vh] space-y-4">
-        <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary border-t-transparent shadow-lg"></div>
-        <p className="text-sm font-medium text-muted-foreground animate-pulse uppercase tracking-widest">Calculating Finances...</p>
+      <div className="space-y-6 pb-24">
+        <AdminPageHeader
+          title="Finance & Accounting"
+          description="Operational accounting, expenses, and daily cash settlements."
+        />
+        <div className="flex flex-col items-center justify-center h-[50vh] space-y-4">
+          <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent"></div>
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Loading finances...</p>
+        </div>
       </div>
     );
   }
@@ -158,25 +165,24 @@ export default function AdminFinance() {
   return (
     <div className="space-y-6 pb-24">
       {/* Header with Actions */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-heading font-bold tracking-tight text-foreground">Financial Command Center</h1>
-          <p className="text-muted-foreground mt-1">Operational accounting and automated profit tracking.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <AdminDateFilter 
-            onFilterChange={(start, end) => setDates({ start, end })} 
-          />
-          <Button variant="outline" size="sm" onClick={exportToCSV} className="border-border/50 bg-card/50">
-            <Download className="w-4 h-4 mr-2" /> Export CSV
-          </Button>
-          
-          <Dialog open={expenseModalOpen} onOpenChange={setExpenseModalOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline" size="sm" className="border-border/50 bg-card/50">
-                <Receipt className="w-4 h-4 mr-2" /> Log Expense
-              </Button>
-            </DialogTrigger>
+      <AdminPageHeader
+        title="Finance & Accounting"
+        description="Operational accounting, expenses, and daily cash settlements."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <AdminDateFilter
+              onFilterChange={(start, end) => setDates({ start, end })}
+            />
+            <Button variant="outline" size="sm" onClick={exportToCSV} className="border-border bg-card">
+              <Download className="w-4 h-4 mr-1.5" /> Export CSV
+            </Button>
+
+            <Dialog open={expenseModalOpen} onOpenChange={setExpenseModalOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm" className="border-border bg-card">
+                  <Receipt className="w-4 h-4 mr-1.5" /> Log Expense
+                </Button>
+              </DialogTrigger>
             <DialogContent className="sm:max-w-[425px]">
               <DialogHeader>
                 <DialogTitle>Log Arena Expense</DialogTitle>
@@ -204,8 +210,8 @@ export default function AdminFinance() {
 
           <Dialog open={settleModalOpen} onOpenChange={setSettleModalOpen}>
             <DialogTrigger asChild>
-              <Button className="bg-gradient-turf text-primary-foreground shadow-turf">
-                <CheckCircle2 className="w-4 h-4 mr-2" /> Close the Day
+              <Button size="sm" className="font-semibold">
+                <CheckCircle2 className="w-4 h-4 mr-1.5" /> Close the Day
               </Button>
             </DialogTrigger>
             <DialogContent>
@@ -227,12 +233,13 @@ export default function AdminFinance() {
               </div>
               <DialogFooter>
                 <Button variant="ghost" onClick={() => setSettleModalOpen(false)}>Not Yet</Button>
-                <Button onClick={handleSettlePayments} className="bg-emerald-600 hover:bg-emerald-700">Confirm & Settle</Button>
+                <Button onClick={handleSettlePayments} className="bg-primary text-primary-foreground hover:bg-primary/90">Confirm & Settle</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       <div className={cn("space-y-6 transition-all duration-500", loading ? "opacity-50 pointer-events-none blur-[1px]" : "opacity-100")}>
         {/* Top Level Metrics (Primary) */}

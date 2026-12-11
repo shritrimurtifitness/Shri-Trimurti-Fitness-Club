@@ -1,114 +1,178 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Shield, CheckCircle, Mail, Phone, MapPin } from "lucide-react";
+import { ArrowLeft, Mail, Phone, MapPin } from "lucide-react";
+import Navbar from "@/components/Navbar";
+import FooterSection from "@/components/landing/FooterSection";
 import api from "@/lib/api";
 
 export default function PrivacyPolicy() {
   const [contact, setContact] = useState({
-    address: "Near Yashwant Bank, Kuditre Factory , Koparde",
+    address: "Near Yashwant Bank, Kuditre Factory, Koparde",
     phone: "+91 9595153006",
     email: "shritrimurtifitness@gmail.com",
   });
 
   useEffect(() => {
-    api.get("/settings/contact")
+    api
+      .get("/settings/contact")
       .then((res) => {
         if (res.data) setContact((prev) => ({ ...prev, ...res.data }));
       })
       .catch(() => {});
   }, []);
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-4xl mx-auto bg-slate-900/80 border border-slate-800 rounded-2xl p-6 sm:p-10 shadow-2xl backdrop-blur-md">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 text-emerald-400 hover:text-emerald-300 font-medium text-sm mb-6 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" /> Back to Home
-        </Link>
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
+      <Navbar />
 
-        <div className="flex items-center gap-3 mb-6 border-b border-slate-800 pb-4">
-          <Shield className="w-8 h-8 text-emerald-400" />
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            Privacy Policy & Data Protection
-          </h1>
-        </div>
-
-        <p className="text-slate-400 text-sm mb-8">
-          Last Updated: November 2026 | Effective Date: Immediately
-        </p>
-
-        <div className="space-y-6 text-slate-300 leading-relaxed text-sm sm:text-base">
-          <section>
-            <h2 className="text-lg sm:text-xl font-semibold text-white mb-2">1. Introduction</h2>
-            <p>
-              Welcome to <strong>SHRI TRIMURTI FITNESS CLUB</strong> ("we", "our", or "us"). We operate
-              the sports turf booking platform at{" "}
-              <a href="https://shritrimurtifitnessclub.in" className="text-emerald-400 underline">
-                shritrimurtifitnessclub.in
-              </a>{" "}
-              and our automated WhatsApp Business bot. We respect your privacy and are committed to
-              protecting the personal information you share with us.
-            </p>
-          </section>
-
-          <section>
-            <h2 className="text-lg sm:text-xl font-semibold text-white mb-2">2. Information We Collect</h2>
-            <ul className="list-disc pl-5 space-y-1.5 text-slate-300">
-              <li><strong>Contact Information:</strong> Full name, phone number, and email address provided during slot booking or tournament registrations.</li>
-              <li><strong>WhatsApp Interaction Data:</strong> Messages, slot inquiries, and booking confirmations exchanged with our official WhatsApp Business bot.</li>
-              <li><strong>Transaction Data:</strong> UPI reference IDs and payment receipt timestamps (we do not store your bank account or UPI PINs).</li>
-            </ul>
-          </section>
-
-          <section>
-            <h2 className="text-lg sm:text-xl font-semibold text-white mb-2">3. How We Use Your Data</h2>
-            <ul className="list-disc pl-5 space-y-1.5 text-slate-300">
-              <li>To confirm your cricket and football turf slot bookings.</li>
-              <li>To deliver instant digital WhatsApp booking passes and entry QR codes.</li>
-              <li>To provide customer support and real-time slot availability inquiries.</li>
-            </ul>
-          </section>
-
-          <section>
-            <h2 className="text-lg sm:text-xl font-semibold text-white mb-2">4. WhatsApp Cloud API & Third-Party Services</h2>
-            <p>
-              We utilize Meta's WhatsApp Cloud API to communicate with customers who reach out to us.
-              We do not sell, rent, or trade your personal information to third parties. Data is processed
-              securely in accordance with Meta's developer policies.
-            </p>
-          </section>
-
-          <section id="data-deletion" className="p-5 rounded-xl bg-slate-800/60 border border-slate-700">
-            <h2 className="text-lg sm:text-xl font-semibold text-emerald-400 mb-2 flex items-center gap-2">
-              <CheckCircle className="w-5 h-5 text-emerald-400" /> 5. User Data Deletion Instructions
-            </h2>
-            <p className="mb-2">
-              In accordance with Meta Platform and GDPR policies, you have the right to request deletion
-              of all your personal information and WhatsApp conversation logs from our databases at any time.
-            </p>
-            <p className="mb-2"><strong>How to request data deletion:</strong></p>
-            <ol className="list-decimal pl-5 space-y-1 text-slate-300">
-              <li>Send an email to <a href="mailto:shritrimurtifitness@gmail.com" className="text-emerald-400 underline">shritrimurtifitness@gmail.com</a> with the subject line <em>"Data Deletion Request"</em>.</li>
-              <li>Include your full name and registered phone number.</li>
-              <li>Alternatively, message <strong>"DELETE MY DATA"</strong> directly to our WhatsApp bot.</li>
-            </ol>
-            <p className="mt-2 text-xs text-slate-400">
-              Our administrative team will permanently purge your records from our databases within 48 hours of verification and confirm via email/WhatsApp.
-            </p>
-          </section>
-
-          <section>
-            <h2 className="text-lg sm:text-xl font-semibold text-white mb-2">6. Contact Information</h2>
-            <p className="mb-2">If you have any questions regarding this Privacy Policy or your data, please contact us:</p>
-            <div className="space-y-1 text-slate-400 text-sm">
-              <div className="flex items-center gap-2"><MapPin className="w-4 h-4 text-emerald-400" /> {contact.address}</div>
-              <div className="flex items-center gap-2"><Phone className="w-4 h-4 text-emerald-400" /> {contact.phone}</div>
-              <div className="flex items-center gap-2"><Mail className="w-4 h-4 text-emerald-400" /> {contact.email}</div>
+      <main className="flex-1 pt-24 pb-16 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-3xl mx-auto space-y-8">
+          <div className="space-y-4 border-b border-border pb-6">
+            <Link
+              to="/"
+              className="inline-flex min-h-[32px] items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary transition-colors rounded"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Back to Arena
+            </Link>
+            <div>
+              <p className="text-overline uppercase tracking-[0.1em] text-primary font-semibold mb-1.5">
+                Legal &amp; Data Protection
+              </p>
+              <h1 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+                Privacy Policy
+              </h1>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-2">
+                Effective Date: Immediately · Last Updated: December 2026
+              </p>
             </div>
-          </section>
+          </div>
+
+          <div className="space-y-8 text-sm sm:text-base text-muted-foreground leading-relaxed">
+            <section className="space-y-2.5">
+              <h2 className="font-heading text-lg sm:text-xl font-bold text-foreground">
+                1. Introduction
+              </h2>
+              <p>
+                SHRI TRIMURTI FITNESS CLUB operates the turf slot booking platform at{" "}
+                <a
+                  href="https://shritrimurtifitnessclub.in"
+                  className="text-primary font-medium hover:underline"
+                >
+                  shritrimurtifitnessclub.in
+                </a>{" "}
+                and our arena WhatsApp service. We respect your privacy and protect the personal
+                details submitted during slot and tournament bookings.
+              </p>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="font-heading text-lg sm:text-xl font-bold text-foreground">
+                2. Information We Collect
+              </h2>
+              <ul className="list-disc pl-5 space-y-2">
+                <li>
+                  <strong className="text-foreground">Contact Information:</strong> Name, mobile
+                  number, and email address provided during slot bookings or tournament
+                  registrations.
+                </li>
+                <li>
+                  <strong className="text-foreground">WhatsApp Communication:</strong> Slot
+                  inquiries, booking passes, and gate notifications exchanged via WhatsApp.
+                </li>
+                <li>
+                  <strong className="text-foreground">Transaction Reference Data:</strong> UPI Ref
+                  IDs and payment timestamps used to verify bookings (we never collect or store bank
+                  credentials or UPI PINs).
+                </li>
+              </ul>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="font-heading text-lg sm:text-xl font-bold text-foreground">
+                3. How We Use Your Data
+              </h2>
+              <ul className="list-disc pl-5 space-y-2">
+                <li>To verify and confirm Cricket, Football, and Volleyball turf bookings.</li>
+                <li>To deliver digital gate-entry QR passes and booking receipts via WhatsApp.</li>
+                <li>To support rescheduling requests and check-in at the venue desk.</li>
+              </ul>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="font-heading text-lg sm:text-xl font-bold text-foreground">
+                4. WhatsApp Cloud API &amp; Data Handling
+              </h2>
+              <p>
+                We use Meta&apos;s WhatsApp Cloud API strictly for transactional booking confirmations,
+                OTPs, and player support inquiries. We never sell, rent, or trade your personal data
+                with third parties.
+              </p>
+            </section>
+
+            <section
+              id="data-deletion"
+              className="rounded-xl border border-border bg-card p-5 sm:p-6 space-y-3"
+            >
+              <h2 className="font-heading text-lg font-bold text-foreground">
+                5. User Data Deletion Requests
+              </h2>
+              <p className="text-sm">
+                You may request permanent deletion of your profile details and WhatsApp booking logs
+                at any time:
+              </p>
+              <ol className="list-decimal pl-5 space-y-1.5 text-sm">
+                <li>
+                  Send an email to{" "}
+                  <a
+                    href={`mailto:${contact.email}`}
+                    className="text-primary font-medium hover:underline"
+                  >
+                    {contact.email}
+                  </a>{" "}
+                  with the subject line <em>&quot;Data Deletion Request&quot;</em>.
+                </li>
+                <li>Include your full name and registered 10-digit mobile number.</li>
+                <li>
+                  Alternatively, send <strong>&quot;DELETE MY DATA&quot;</strong> on WhatsApp to our
+                  official venue number.
+                </li>
+              </ol>
+              <p className="text-xs text-muted-foreground">
+                Verified requests are processed within 48 hours and confirmed via email or WhatsApp.
+              </p>
+            </section>
+
+            <section className="space-y-3 border-t border-border pt-6">
+              <h2 className="font-heading text-lg sm:text-xl font-bold text-foreground">
+                6. Contact Information
+              </h2>
+              <div className="space-y-2 text-sm">
+                <div className="flex items-start gap-2.5">
+                  <MapPin className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                  <span>{contact.address}</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <Phone className="w-4 h-4 text-primary shrink-0" />
+                  <a href={`tel:${contact.phone}`} className="inline-flex min-h-[32px] items-center hover:text-primary transition-colors">
+                    {contact.phone}
+                  </a>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <Mail className="w-4 h-4 text-primary shrink-0" />
+                  <a
+                    href={`mailto:${contact.email}`}
+                    className="inline-flex min-h-[32px] items-center hover:text-primary transition-colors"
+                  >
+                    {contact.email}
+                  </a>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
-      </div>
+      </main>
+
+      <FooterSection />
     </div>
   );
 }

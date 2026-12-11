@@ -141,14 +141,14 @@ export default function StaffScanner() {
                    <motion.div 
                      animate={{ top: ['10%', '90%', '10%'] }}
                      transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                     className="absolute left-2 right-2 h-1 bg-primary shadow-[0_0_15px_rgba(16,185,129,0.8)]" 
+                     className="absolute left-2 right-2 h-0.5 bg-primary" 
                    />
                 </div>
              </div>
           </CardContent>
-          <div className="p-4 bg-primary/5 border-t border-white/5 flex items-center justify-center gap-2">
-             <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-             <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground animate-pulse">Scanning live...</span>
+          <div className="p-4 bg-primary/5 border-t border-border flex items-center justify-center gap-2">
+             <div className="w-2 h-2 rounded-full bg-primary" />
+             <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Scanning live...</span>
           </div>
         </Card>
       ) : scanResult && (
@@ -234,7 +234,7 @@ export default function StaffScanner() {
                  </Button>
               )}
               {scanResult.booking.payment_status !== 'paid' && (
-                 <p className="text-center text-xs text-destructive font-bold animate-pulse">
+                 <p className="text-center text-xs text-destructive font-semibold">
                     ⚠️ COLLECT ₹{scanResult.booking.remaining_amount} BEFORE ENTRY
                  </p>
               )}

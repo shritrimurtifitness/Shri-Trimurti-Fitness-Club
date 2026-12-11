@@ -1,117 +1,96 @@
-import { motion } from "framer-motion";
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { HelpCircle, MessageCircle } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useContactSettings } from "@/hooks/useArenaData";
 
 const faqs = [
   {
-    question: "How do I book a Cricket or football slot?",
+    question: "How do I book a Cricket, Football, or Volleyball slot?",
     answer:
-      "Simply click 'Book Now', choose your preferred sport (Cricket or Football), select the date and time slot, and make an instant payment via UPI QR. Your slot is confirmed within seconds!",
+      "Click Book Now, choose your sport, pick a date and slot (hourly or 90–180 minute duration), verify your mobile or email with a 4-digit OTP, and pay via UPI QR.",
   },
   {
-    question: "What are the arena operational hours?",
+    question: "What are the daily operating hours?",
     answer:
-      "SHRI TRIMURTI FITNESS CLUB is open daily from 5:00 AM to 11:00 PM. High-powered LED floodlights ensure crystal-clear visibility for evening and late-night games.",
+      "The turf operates daily from 5:00 AM to 12:00 AM with overhead LED floodlights for early morning and late-evening sessions.",
   },
   {
-    question: "Are sports equipment (bats, balls, stumps) provided?",
+    question: "Is sports equipment provided at the venue?",
     answer:
-      "Yes! High-grade cricket bats, tennis balls, safety stumps, and footballs are provided on-site. You are also welcome to bring your personal gear.",
+      "Yes. Cricket bats, tennis balls, stumps, and footballs are available on-site, and players are welcome to bring their own gear. Metal spikes/studs are not permitted on synthetic turf.",
   },
   {
-    question: "How does UPI payment verification work?",
+    question: "How does UPI verification and gate entry work?",
     answer:
-      "After scanning our verified UPI QR code, simply enter the last 4 digits of your UPI Ref ID. Our verification confirms your booking swiftly.",
+      "Scan the booking UPI QR (0% gateway surcharge) and enter the last 4 digits of your UPI Ref ID. Once verified, your digital QR gate pass unlocks automatically on-screen and via WhatsApp.",
   },
   {
-    question: "Can we organize corporate tournaments or private championships?",
+    question: "What is the policy for rain or rescheduling?",
     answer:
-      "Absolutely! We regularly host corporate matches, college tournaments, and private leagues. We can provide full match coordination, umpiring, and sound support. Contact us directly via WhatsApp for custom tournament packages.",
+      "If heavy weather interrupts play or your squad needs to shift a confirmed slot in advance, reach out on WhatsApp or phone and the desk will move your session to an open slot.",
   },
   {
-    question: "What is your rescheduling or rain policy?",
+    question: "Is vehicle parking available at the ground?",
     answer:
-      "If severe adverse weather interrupts play or you need to reschedule with reasonable advance notice, contact our arena desk on WhatsApp or phone, and we will happily adjust your session to an alternate available slot.",
-  },
-  {
-    question: "Is vehicle parking available at the venue?",
-    answer:
-      "Yes, we have a spacious, dedicated on-site parking area for both two-wheelers and four-wheelers with easy access to the pitch.",
+      "Yes, dedicated on-site parking for both two-wheelers and four-wheelers is available right beside the turf.",
   },
 ];
 
 export default function FAQSection() {
+  const { data: settings } = useContactSettings();
+  const cleanPhone = (settings?.phone || "+919595153006").replace(/[^0-9]/g, "");
+
   return (
-    <section id="faq" className="py-20 lg:py-28 relative bg-card/20">
-      <div className="container mx-auto px-4 lg:px-8 max-w-4xl">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          className="text-center mb-14"
-        >
-          <span className="inline-block px-3 py-1 mb-3 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 rounded-full border border-primary/20">
-            Got Questions?
-          </span>
-          <h2 className="font-heading text-3xl lg:text-4xl font-extrabold text-foreground mb-3">
-            Frequently Asked <span className="text-gradient-turf">Questions</span>
-          </h2>
-          <p className="text-muted-foreground text-sm sm:text-base">
-            Everything you need to know about booking, gear, and playing at SHRI TRIMURTI FITNESS CLUB.
-          </p>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          className="bg-card border border-border rounded-2xl p-6 sm:p-8 shadow-sm mb-10"
-        >
-          <Accordion type="single" collapsible className="w-full space-y-2">
-            {faqs.map((faq, i) => (
-              <AccordionItem key={i} value={`item-${i}`} className="border-border">
-                <AccordionTrigger className="text-left font-heading font-bold text-sm sm:text-base text-foreground hover:text-primary transition-colors py-4">
-                  {faq.question}
-                </AccordionTrigger>
-                <AccordionContent className="text-muted-foreground text-sm leading-relaxed pb-4">
-                  {faq.answer}
-                </AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
-        </motion.div>
-
-        {/* Still have questions banner */}
-        <div className="rounded-2xl border border-primary/20 bg-primary/5 p-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
-              <HelpCircle className="w-5 h-5" />
-            </div>
-            <div>
-              <h4 className="font-heading font-bold text-foreground text-sm sm:text-base">
-                Have a different question?
-              </h4>
-              <p className="text-xs text-muted-foreground">
-                Our arena team is just a message away on WhatsApp.
-              </p>
+    <section id="faq" className="py-14 sm:py-18 lg:py-22 bg-surface border-t border-border">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Left Intro & Direct Desk Help */}
+          <div className="lg:col-span-4 space-y-4">
+            <p className="text-overline uppercase tracking-[0.1em] text-primary font-semibold">
+              Common Questions
+            </p>
+            <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+              Before You Play
+            </h2>
+            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+              Quick answers on equipment, footwear rules, UPI verification, and rescheduling.
+            </p>
+            <div className="pt-2">
+              <Button asChild variant="outline" size="default" className="font-semibold">
+                <a
+                  href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+                    "Hi Shri Trimurti Fitness Club, I have a question about booking.",
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <MessageCircle className="h-4 w-4 text-primary" />
+                  Ask on WhatsApp
+                </a>
+              </Button>
             </div>
           </div>
 
-          <a
-            href="https://wa.me/919595153006?text=Hi%20Shri%20Trimurti%20Fitness%20Club,%20I%20have%20a%20question%20regarding%20booking."
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Button size="sm" className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold gap-2">
-              <MessageCircle className="w-4 h-4" /> Chat on WhatsApp
-            </Button>
-          </a>
+          {/* Right Clean Hairline Accordion */}
+          <div className="lg:col-span-8 border-t border-border">
+            <Accordion type="single" collapsible className="w-full">
+              {faqs.map((faq, i) => (
+                <AccordionItem key={faq.question} value={`item-${i}`} className="border-b border-border">
+                  <AccordionTrigger className="text-left font-heading text-sm sm:text-base font-semibold text-foreground hover:no-underline hover:text-primary py-4 sm:py-5">
+                    {faq.question}
+                  </AccordionTrigger>
+                  <AccordionContent className="text-sm text-muted-foreground leading-relaxed pb-5">
+                    {faq.answer}
+                  </AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          </div>
         </div>
       </div>
     </section>

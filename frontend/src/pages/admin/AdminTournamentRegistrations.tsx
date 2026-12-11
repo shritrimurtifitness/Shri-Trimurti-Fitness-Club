@@ -307,8 +307,8 @@ export default function AdminTournamentRegistrations({ tournament, onBack }: { t
                               <CheckCircle2 className="w-3.5 h-3.5" /> CONFIRMED
                             </div>
                           ) : isPending ? (
-                            <div className="flex items-center gap-1.5 text-xs font-bold text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full w-fit border border-amber-500/20">
-                              <Clock className="w-3.5 h-3.5 animate-pulse" /> VERIFY UPI
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-amber-500 bg-amber-500/10 px-2.5 py-1 rounded-full w-fit border border-amber-500/20">
+                              <Clock className="w-3.5 h-3.5" /> VERIFY UPI
                             </div>
                           ) : isRejected ? (
                             <div className="flex items-center gap-1.5 text-xs font-bold text-destructive bg-destructive/10 px-2.5 py-1 rounded-full w-fit border border-destructive/20" title={r.rejection_reason || undefined}>

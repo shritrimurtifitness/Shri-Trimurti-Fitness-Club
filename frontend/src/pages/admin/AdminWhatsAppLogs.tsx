@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import api from "@/lib/api";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 interface SummaryStats {
   total_count: number;
@@ -151,28 +152,22 @@ export default function AdminWhatsAppLogs() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold text-foreground flex items-center gap-2.5">
-            <MessageSquare className="w-7 h-7 text-primary" />
-            WhatsApp Template Analytics &amp; Logs
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Track every outbound WhatsApp template, recipient, purpose, and real-time Meta delivery status.
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={fetchLogs}
-          disabled={loading}
-          className="self-start sm:self-auto gap-2"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </Button>
-      </div>
+      <AdminPageHeader
+        title="WhatsApp Template Logs"
+        description="Track outbound Meta templates, recipients, and delivery status."
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={fetchLogs}
+            disabled={loading}
+            className="gap-1.5"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+        }
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -291,6 +286,7 @@ export default function AdminWhatsAppLogs() {
           </div>
 
           <select
+            aria-label="Filter by template"
             value={templateFilter}
             onChange={(e) => { setTemplateFilter(e.target.value); setPage(1); }}
             className="h-10 rounded-md border border-border bg-background px-3 text-sm"
@@ -304,6 +300,7 @@ export default function AdminWhatsAppLogs() {
           </select>
 
           <select
+            aria-label="Filter by delivery status"
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
             className="h-10 rounded-md border border-border bg-background px-3 text-sm"
@@ -317,6 +314,7 @@ export default function AdminWhatsAppLogs() {
           </select>
 
           <select
+            aria-label="Filter by date range"
             value={rangeFilter}
             onChange={(e) => { setRangeFilter(e.target.value as any); setPage(1); }}
             className="h-10 rounded-md border border-border bg-background px-3 text-sm"

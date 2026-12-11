@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -37,7 +38,7 @@ export default function AdminSchedules() {
     if (!selectedTurfId) return;
     try {
       const res = await api.get(`/templates/${selectedTurfId}`);
-      setTemplates(res.data);
+      setTemplates(Array.isArray(res.data) ? res.data : []);
     } catch (e) {
       toast.error('Failed to load schedule templates');
     }
@@ -114,6 +115,10 @@ export default function AdminSchedules() {
 
   return (
     <div className="space-y-6">
+      <AdminPageHeader
+        title="Weekly Schedule"
+        description="Configure recurring default slots and base hourly pricing for each day of the week."
+      />
       {/* Controls */}
       <div className="flex flex-col md:flex-row gap-4 rounded-xl bg-card border border-border p-4">
         <div className="flex-1 space-y-1.5">
@@ -138,7 +143,7 @@ export default function AdminSchedules() {
                 size="sm" 
                 variant={selectedDay === idx ? "default" : "outline"}
                 onClick={() => setSelectedDay(idx)}
-                className={`snap-start shrink-0 ${selectedDay === idx ? "bg-gradient-turf text-primary-foreground" : ""}`}
+                className="snap-start shrink-0"
               >
                 {day.substring(0, 3)}
               </Button>
@@ -156,7 +161,7 @@ export default function AdminSchedules() {
               {DAYS[selectedDay]} Schedule
             </h3>
           </div>
-          <Button size="sm" onClick={() => openModal("add")} className="bg-gradient-turf text-primary-foreground shadow-turf">
+          <Button size="sm" onClick={() => openModal("add")}>
             <Plus className="w-4 h-4 mr-2" /> Add Template Slot
           </Button>
         </div>
@@ -214,7 +219,7 @@ export default function AdminSchedules() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsModalOpen(false)}>Cancel</Button>
-            <Button onClick={handleSaveTemplate} className="bg-gradient-turf text-primary-foreground shadow-turf">
+            <Button onClick={handleSaveTemplate}>
               {modalMode === "add" ? "Create Slot" : "Save Changes"}
             </Button>
           </DialogFooter>

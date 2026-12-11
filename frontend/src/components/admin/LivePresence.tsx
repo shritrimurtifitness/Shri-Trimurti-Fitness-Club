@@ -79,7 +79,7 @@ export default function LivePresence() {
       {!isOffline && (
         <div className="flex justify-end">
           <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest flex items-center gap-1.5">
-            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             Live Sync Active
           </span>
         </div>

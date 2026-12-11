@@ -1,130 +1,279 @@
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { ArrowRight, CheckCircle2 } from "lucide-react";
+import { ArrowRight, Clock, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import api from "@/lib/api";
-import cricketImg from "@/assets/cricket-turf.jpg";
-import footballImg from "@/assets/football-turf.jpg";
-import { useSocket } from "@/hooks/useSocket";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  useFacilities,
+  useContactSettings,
+  optimizeCloudinaryUrl,
+  getCloudinarySrcSet,
+  formatHourNumber,
+  type ArenaFacility,
+} from "@/hooks/useArenaData";
+import arenaKopardeWide from "@/assets/arena-koparde-wide.jpg";
+import { cn } from "@/lib/utils";
 
-/** Fallback images for known sport types */
-const knownImages: Record<string, string> = {
-  cricket: cricketImg,
-  football: footballImg,
+const sportCopyMap: Record<string, { tagline: string; fallbackDesc: string; formatHint: string }> = {
+  cricket: {
+    tagline: "Box Cricket & Net Practice",
+    fallbackDesc:
+      "Synthetic grass turf enclosed with high perimeter safety netting and overhead LED floodlights for day and late-evening box cricket matches.",
+    formatHint: "Ideal for 6v6 to 8v8 box cricket",
+  },
+  football: {
+    tagline: "8-a-side / 9-a-side Turf",
+    fallbackDesc:
+      "Even, shock-absorbing synthetic turf with clear boundary markings and goalposts designed for 8v8 and 9v9 football matches.",
+    formatHint: "Ideal for 8v8 match",
+  },
+  volleyball: {
+    tagline: "Outdoor Turf Volleyball",
+    fallbackDesc:
+      "Dedicated evening and morning turf setup with overhead floodlights for friendly and competitive 6v6 volleyball sessions.",
+    formatHint: "Ideal for 6v6 team play",
+  },
 };
 
-const defaultImage = "https://images.unsplash.com/photo-1461896836934-bd45ba8bf8bd?q=80&w=2000&auto=format&fit=crop";
+function getSportCopy(facility: ArenaFacility) {
+  const key = (facility.facility_type || "").toLowerCase();
+  const mapped = sportCopyMap[key];
+  const rawDesc = (facility.description || "").trim();
+  const isStub = !rawDesc || /^best\s+/i.test(rawDesc);
+
+  return {
+    tagline: mapped?.tagline || `${facility.name} Court`,
+    description: !isStub
+      ? rawDesc
+      : mapped?.fallbackDesc || `Book dedicated ${facility.name} sessions with hourly floodlit access.`,
+    formatHint: mapped?.formatHint || "Hourly turf reservation",
+  };
+}
+
+function getStartingRate(f: ArenaFacility): number | null {
+  const rates = [
+    Number(f.weekday_day_price),
+    Number(f.weekday_night_price),
+    Number(f.weekend_day_price),
+    Number(f.weekend_night_price),
+  ].filter((n) => !Number.isNaN(n) && n > 0);
+  return rates.length > 0 ? Math.min(...rates) : null;
+}
 
 export default function FacilitiesSection() {
-  const [facilities, setFacilities] = useState<any[]>([]);
-
-  const loadFacilities = () => {
-    api.get("/facilities")
-      .then((res) => setFacilities(res.data.filter((f: any) => f.is_active !== false)))
-      .catch(() => {});
-  };
+  const { data: facilities = [], isLoading } = useFacilities();
+  const { data: settings } = useContactSettings();
+  const [selectedId, setSelectedId] = useState<string>("");
 
   useEffect(() => {
-    loadFacilities();
-  }, []);
+    if (facilities.length > 0 && !facilities.some((f) => f.id === selectedId)) {
+      setSelectedId(facilities[0].id);
+    }
+  }, [facilities, selectedId]);
 
-  useSocket("facility_updated", loadFacilities);
+  const activeFacility = facilities.find((f) => f.id === selectedId) || facilities[0];
+  const cleanPhone = (settings?.phone || "+919595153006").replace(/[^0-9]/g, "");
 
-  const count = facilities.length;
-  const countWord =
-    count === 1
-      ? "One Sport"
-      : count === 2
-      ? "Two Sports"
-      : count === 3
-      ? "Three Sports"
-      : `${count} Sports`;
+  if (isLoading) {
+    return (
+      <section id="facilities" className="py-14 sm:py-16 lg:py-20 bg-background">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <Skeleton className="h-8 w-56 rounded-md mb-8" />
+          <div className="grid lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-5 space-y-3">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-24 rounded-lg" />
+              ))}
+            </div>
+            <Skeleton className="lg:col-span-7 h-[360px] rounded-xl" />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  if (!activeFacility) return null;
+
+  const activeCopy = getSportCopy(activeFacility);
+  const photoUrl = activeFacility.image_url
+    ? optimizeCloudinaryUrl(activeFacility.image_url, 1400, { aspectRatio: "16:10", gravity: "auto" })
+    : arenaKopardeWide;
+  const photoSrcSet = activeFacility.image_url
+    ? getCloudinarySrcSet(activeFacility.image_url, [640, 1024, 1400], { aspectRatio: "16:10", gravity: "auto" })
+    : undefined;
+
+  const hoursLabel =
+    activeFacility.opening_hour != null && activeFacility.closing_hour != null
+      ? `${formatHourNumber(Number(activeFacility.opening_hour))} – ${formatHourNumber(Number(activeFacility.closing_hour))}`
+      : "Daily Arena Hours";
 
   return (
-    <section id="facilities" className="py-20 lg:py-28 relative overflow-hidden bg-card/20">
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[350px] bg-primary/5 rounded-full blur-[130px] pointer-events-none" />
-      <div className="container mx-auto px-4 lg:px-8 relative z-10">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          className="text-center mb-16"
-        >
-          <span className="inline-block px-3 py-1 mb-3 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 rounded-full border border-primary/20">
-            Our Facilities
-          </span>
-          <h2 className="font-heading text-3xl lg:text-5xl font-extrabold mb-4 text-foreground">
-            {countWord}, <span className="text-gradient-turf">One Arena</span>
-          </h2>
-          <p className="text-muted-foreground max-w-2xl mx-auto text-sm sm:text-base">
-            Engineered for high-intensity games, friendly weekend battles, and competitive corporate leagues.
+    <section id="facilities" className="py-14 sm:py-18 lg:py-24 bg-background">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        {/* Left-Aligned Editorial Header */}
+        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-8 lg:mb-12">
+          <div className="max-w-2xl">
+            <p className="text-overline uppercase tracking-[0.1em] text-primary font-semibold mb-2">
+              Sports &amp; Playing Surfaces
+            </p>
+            <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+              Arena Sports &amp; Hourly Tariffs
+            </h2>
+          </div>
+          <p className="text-sm text-muted-foreground max-w-md">
+            Select a sport below to review turf configuration, operating hours, and live hourly rates.
           </p>
-        </motion.div>
+        </div>
 
-        <div className="space-y-16 lg:space-y-24 max-w-6xl mx-auto">
-          {facilities.map((f, i) => (
-            <motion.div
-              key={f.id}
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.1 }}
-              className={`flex flex-col ${i % 2 === 1 ? "lg:flex-row-reverse" : "lg:flex-row"} gap-8 lg:gap-12 items-center`}
-            >
-              {/* Image */}
-              <div className="flex-1 w-full">
-                <div className="overflow-hidden rounded-2xl sm:rounded-3xl border border-border shadow-lg relative group">
-                  <img
-                    src={f.image_url || knownImages[f.facility_type] || defaultImage}
-                    alt={f.name || "Sports facility turf"}
-                    loading="lazy"
-                    width={800}
-                    height={500}
-                    className="w-full h-[280px] sm:h-[340px] lg:h-[380px] xl:h-[420px] object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
-                  />
-                  <div className="absolute top-4 left-4 bg-black/70 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10 text-white text-xs font-bold uppercase tracking-wider">
-                    {f.facility_type === "cricket" ? "Cricket Turf" : f.facility_type === "football" ? "Championship Turf" : f.facility_type}
+        {/* Asymmetric 12-Column Editorial Split */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+          {/* Left Column: Sport Selector Stack (Clean hairline dividers, not bloated cards) */}
+          <div className="lg:col-span-5 divide-y divide-border border-y border-border">
+            {facilities.map((fac) => {
+              const isSelected = fac.id === activeFacility.id;
+              const copy = getSportCopy(fac);
+              const startingRate = getStartingRate(fac);
+
+              return (
+                <button
+                  key={fac.id}
+                  type="button"
+                  onClick={() => setSelectedId(fac.id)}
+                  aria-pressed={isSelected}
+                  className={cn(
+                    "w-full text-left py-4 sm:py-5 px-3 sm:px-4 transition-colors flex flex-col gap-1.5 border-l-2",
+                    isSelected
+                      ? "border-l-primary bg-muted/50"
+                      : "border-l-transparent hover:bg-muted/30",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <h3 className="font-heading text-lg sm:text-xl font-bold text-foreground truncate">
+                        {fac.name}
+                      </h3>
+                      {fac.physical_resource_id != null && (
+                        <span className="text-[11px] font-medium text-muted-foreground shrink-0">
+                          · Shared Pitch
+                        </span>
+                      )}
+                    </div>
+                    {startingRate !== null && (
+                      <span className="text-sm font-semibold text-foreground tabular-nums shrink-0">
+                        From ₹{startingRate}
+                        <span className="text-xs font-normal text-muted-foreground">/hr</span>
+                      </span>
+                    )}
                   </div>
+                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                    {copy.tagline} · {copy.formatHint}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right Column: Large Authentic Photograph + Grounded Spec Sheet */}
+          <div className="lg:col-span-7 space-y-5">
+            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border bg-forest">
+              <img
+                src={photoUrl}
+                srcSet={photoSrcSet}
+                sizes="(max-width: 1023px) 100vw, 58vw"
+                alt={`${activeFacility.name} playing turf at Shri Trimurti Sports Arena in Koparde`}
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover object-center"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-[#0E1712]/90 via-[#0E1712]/25 to-transparent"
+              />
+              <div className="absolute bottom-0 left-0 right-0 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3 text-white">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-lime">
+                    {activeCopy.tagline}
+                  </p>
+                  <h3 className="font-heading text-2xl sm:text-3xl font-bold mt-0.5">
+                    {activeFacility.name} Turf
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2 text-xs font-medium text-white/85 tabular-nums">
+                  <Clock className="h-3.5 w-3.5 text-lime" aria-hidden="true" />
+                  <span>{hoursLabel}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Active Sport Description & Rate Strip */}
+            <div className="space-y-4">
+              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+                {activeCopy.description}
+              </p>
+
+              {activeFacility.physical_resource_id != null && (
+                <p className="flex items-start gap-2 text-xs text-muted-foreground">
+                  <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    Cricket and Football share the main synthetic pitch — reserving an hour automatically
+                    locks overlapping slots across both sports to prevent double-booking.
+                  </span>
+                </p>
+              )}
+
+              {/* Hourly Rate Breakdown */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-y border-border py-3.5 tabular-nums">
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Weekday Day</p>
+                  <p className="font-heading text-base font-bold text-foreground mt-0.5">
+                    ₹{Number(activeFacility.weekday_day_price || 0)}
+                    <span className="text-xs font-normal text-muted-foreground">/hr</span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Weekday Night</p>
+                  <p className="font-heading text-base font-bold text-foreground mt-0.5">
+                    ₹{Number(activeFacility.weekday_night_price || 0)}
+                    <span className="text-xs font-normal text-muted-foreground">/hr</span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Weekend Day</p>
+                  <p className="font-heading text-base font-bold text-foreground mt-0.5">
+                    ₹{Number(activeFacility.weekend_day_price || 0)}
+                    <span className="text-xs font-normal text-muted-foreground">/hr</span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Weekend Night</p>
+                  <p className="font-heading text-base font-bold text-foreground mt-0.5">
+                    ₹{Number(activeFacility.weekend_night_price || 0)}
+                    <span className="text-xs font-normal text-muted-foreground">/hr</span>
+                  </p>
                 </div>
               </div>
 
-              {/* Details */}
-              <div className="flex-1 w-full">
-                <div className="inline-flex items-center gap-1.5 text-primary text-xs font-bold uppercase tracking-widest mb-2">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Premium Synthetic Grass
-                </div>
-                <h3 className="font-heading text-2xl sm:text-3xl lg:text-4xl font-extrabold text-foreground mb-4">
-                  {f.name}
-                </h3>
-                <p className="text-muted-foreground leading-relaxed mb-6 text-sm sm:text-base">
-                  {f.description ||
-                    (f.facility_type === "cricket"
-                      ? "High-density synthetic grass turf equipped with perimeter safety netting, pro batting and bowling crease markings, and powerful LED floodlights."
-                      : "Shock-absorbing championship turf designed for smooth traction, quick passes, and high-energy 5v5 or 6v6 football showdowns.")}
-                </p>
-
-                <div className="flex flex-wrap items-center gap-4">
-                  <Link to={`/book?facility=${f.facility_type}`}>
-                    <Button className="bg-gradient-turf text-primary-foreground font-bold shadow-turf hover:opacity-95 group px-6 h-11">
-                      Book {f.name}
-                      <ArrowRight className="ml-2 w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                    </Button>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Button asChild size="lg" className="font-semibold">
+                  <Link to={`/book?facility=${activeFacility.facility_type}`}>
+                    Book {activeFacility.name}
+                    <ArrowRight className="h-4 w-4" />
                   </Link>
-
+                </Button>
+                <Button asChild variant="outline" size="lg">
                   <a
-                    href={`https://wa.me/919595153006?text=Hi,%20I%20want%20to%20inquire%20about%20${encodeURIComponent(f.name)}%20slots.`}
+                    href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+                      `Hi Shri Trimurti Fitness Club, I want to inquire about ${activeFacility.name} slots.`,
+                    )}`}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    <Button variant="outline" className="border-border font-semibold h-11">
-                      WhatsApp Inquiry
-                    </Button>
+                    Ask on WhatsApp
                   </a>
-                </div>
+                </Button>
               </div>
-            </motion.div>
-          ))}
+            </div>
+          </div>
         </div>
       </div>
     </section>

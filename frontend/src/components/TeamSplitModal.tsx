@@ -11,8 +11,7 @@ import {
   Plus, 
   Minus, 
   Share2, 
-  IndianRupee,
-  Sparkles
+  IndianRupee
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
@@ -89,29 +88,29 @@ export default function TeamSplitModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="w-[calc(100%-2rem)] sm:w-full sm:max-w-md mx-auto p-0 rounded-3xl border border-border/80 shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
-        {/* Header with WhatsApp Theme Accent */}
-        <DialogHeader className="p-4 sm:p-5 pb-3 sm:pb-3 bg-gradient-to-r from-emerald-950/60 via-card to-card border-b border-border shrink-0 text-left">
+      <DialogContent className="w-[calc(100%-2rem)] sm:w-full sm:max-w-md mx-auto p-0 rounded-xl border border-border shadow-elevated max-h-[88vh] flex flex-col overflow-hidden">
+        {/* Header */}
+        <DialogHeader className="p-4 sm:p-5 pb-3 sm:pb-3 bg-card border-b border-border shrink-0 text-left">
           <div className="flex items-center justify-between pr-6">
-            <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-heading font-black">
-              <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+            <DialogTitle className="flex items-center gap-2 text-base sm:text-lg font-heading font-bold">
+              <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <MessageSquare className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </span>
-              <span>Team Split & Share</span>
+              <span>Team Split &amp; Share</span>
             </DialogTitle>
-            <span className="text-[10px] sm:text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1 shrink-0">
-              <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> Auto Split
+            <span className="text-[11px] font-medium text-muted-foreground shrink-0">
+              Equal Split
             </span>
           </div>
           <p className="text-[11px] sm:text-xs text-muted-foreground mt-0.5">
-            Split the turf fee equally and forward match details to your squad!
+            Split the turf fee equally and share match details with your squad.
           </p>
         </DialogHeader>
 
         {/* Scrollable Body */}
         <div className="p-4 sm:p-5 space-y-3.5 overflow-y-auto flex-1">
           {/* Compact Live Calculation Banner */}
-          <div className="bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-500/25 rounded-2xl p-3 sm:p-3.5 flex items-center justify-between">
+          <div className="bg-muted/50 border border-border rounded-lg p-3 sm:p-3.5 flex items-center justify-between tabular-nums">
             <div className="text-left">
               <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Each Player's Share</p>
               <div className="flex items-baseline gap-1">
@@ -194,9 +193,9 @@ export default function TeamSplitModal({
               className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between w-full hover:text-foreground transition-colors py-1"
             >
               <span className="flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400" /> WhatsApp Message Preview
+                <MessageSquare className="w-3.5 h-3.5 text-primary" /> WhatsApp Message Preview
               </span>
-              <span className="text-[11px] text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
+              <span className="text-[11px] text-primary font-semibold bg-primary/10 px-2 py-0.5 rounded-md border border-primary/20">
                 {showPreview ? "Hide ▲" : "Preview ▼"}
               </span>
             </button>

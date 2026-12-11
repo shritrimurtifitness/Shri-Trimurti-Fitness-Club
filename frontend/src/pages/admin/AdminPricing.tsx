@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import { AdminEmptyState, AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 interface Plan {
   id: string;
@@ -116,24 +117,24 @@ export default function AdminPricing() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="font-heading text-xl font-bold text-foreground">Pricing Plans</h2>
-          <p className="text-sm text-muted-foreground">Manage plans shown on the landing page</p>
-        </div>
-        <Button onClick={openCreate} className="bg-gradient-turf text-primary-foreground shadow-turf">
-          <Plus className="w-4 h-4 mr-2" /> Add Plan
-        </Button>
-      </div>
+      <AdminPageHeader
+        title="Pricing Plans"
+        description="Configure promotional packages displayed on the public landing page."
+        actions={
+          <Button onClick={openCreate} size="sm" className="gap-1.5 font-semibold">
+            <Plus className="w-4 h-4" /> Add Plan
+          </Button>
+        }
+      />
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {plans.map((p) => (
-          <div key={p.id} className={`relative rounded-xl border p-5 transition-all ${
-            p.popular ? "bg-card border-primary/50 shadow-turf" : "bg-card border-border hover:border-primary/20"
+          <div key={p.id} className={`relative rounded-xl border p-5 transition-colors ${
+            p.popular ? "bg-card border-primary ring-1 ring-primary/30" : "bg-card border-border hover:border-primary/30"
           }`}>
             {p.popular && (
-              <div className="absolute -top-2.5 left-1/2 -translate-x-1/2">
-                <span className="inline-flex items-center gap-1 bg-gradient-turf text-primary-foreground text-[10px] font-bold px-3 py-0.5 rounded-full">
+              <div className="mb-2">
+                <span className="inline-flex items-center gap-1 bg-primary/10 text-primary border border-primary/20 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
                   <Star className="w-3 h-3" /> Most Popular
                 </span>
               </div>
@@ -237,7 +238,7 @@ export default function AdminPricing() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsOpen(false)}>Cancel</Button>
-            <Button onClick={handleSave} className="bg-gradient-turf text-primary-foreground shadow-turf">
+            <Button onClick={handleSave} className="font-semibold">
               {editing ? "Save Changes" : "Create Plan"}
             </Button>
           </DialogFooter>

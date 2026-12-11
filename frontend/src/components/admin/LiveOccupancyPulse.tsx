@@ -30,9 +30,10 @@ export function LiveOccupancyPulse() {
   const fetchPulse = async () => {
     try {
       const { data } = await api.get("/admin/live-pulse");
-      setResources(data);
+      setResources(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Failed to fetch live pulse:", err);
+      setResources([]);
     } finally {
       setLoading(false);
     }
@@ -51,14 +52,15 @@ export function LiveOccupancyPulse() {
     return (
       <div className="rounded-xl border border-border bg-card p-6 flex flex-col items-center justify-center min-h-[200px]">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mb-4"></div>
-        <p className="text-sm text-muted-foreground animate-pulse">Initializing Arena Sensors...</p>
+        <p className="text-sm text-muted-foreground">Loading live status...</p>
       </div>
     );
   }
 
   // Count active stats
-  const inUse = resources.filter((r) => r.status === "in_use").length;
-  const bookedSoon = resources.filter((r) => r.status === "booked_soon").length;
+  const safeResources = Array.isArray(resources) ? resources : [];
+  const inUse = safeResources.filter((r) => r.status === "in_use").length;
+  const bookedSoon = safeResources.filter((r) => r.status === "booked_soon").length;
 
   return (
     <div className="rounded-xl bg-card border border-border overflow-hidden">
@@ -69,7 +71,7 @@ export function LiveOccupancyPulse() {
         <div className="flex items-center gap-3">
           <div className="relative">
             <Activity className="w-5 h-5 text-primary" />
-            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-500 animate-pulse hidden sm:block delay-75"></span>
+            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 hidden sm:block"></span>
           </div>
           <div>
             <h3 className="font-heading font-semibold text-foreground flex items-center gap-2">
@@ -92,7 +94,7 @@ export function LiveOccupancyPulse() {
               <span className="w-2 h-2 rounded-full bg-emerald-500"></span> Available
             </span>
             <span className="flex items-center gap-1.5 opacity-80">
-               <span className="w-2 h-2 rounded-full bg-destructive animate-pulse"></span> In Use ({inUse})
+               <span className="w-2 h-2 rounded-full bg-destructive"></span> In Use ({inUse})
             </span>
             <span className="flex items-center gap-1.5 opacity-80">
                <span className="w-2 h-2 rounded-full bg-amber-500"></span> Booked Soon ({bookedSoon})
@@ -115,7 +117,7 @@ export function LiveOccupancyPulse() {
           >
             <div className="p-5">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {resources.map((res, i) => {
+          {safeResources.map((res, i) => {
             const isTurf = ["cricket", "football"].includes(res.facilityType.toLowerCase());
             
             // Determine styles based on status
@@ -128,18 +130,18 @@ export function LiveOccupancyPulse() {
                 shadow: "",
               },
               in_use: {
-                bg: "bg-destructive/10",
+                bg: "bg-destructive/5",
                 border: "border-destructive/30",
                 text: "text-destructive",
                 dot: "bg-destructive",
-                shadow: "shadow-[0_0_15px_rgba(239,68,68,0.1)]",
+                shadow: "",
               },
               booked_soon: {
-                bg: "bg-amber-500/10",
+                bg: "bg-amber-500/5",
                 border: "border-amber-500/30",
                 text: "text-amber-500",
                 dot: "bg-amber-500",
-                shadow: "shadow-[0_0_15px_rgba(245,158,11,0.1)]",
+                shadow: "",
               },
             }[res.status];
 
@@ -160,7 +162,7 @@ export function LiveOccupancyPulse() {
                     </p>
                   </div>
                   <div className={`flex items-center gap-1.5 px-2 py-1 rounded-full bg-background border border-border/50 shadow-sm ${styles.text}`}>
-                    <CircleDot className={`w-3 h-3 ${res.status === "in_use" ? "animate-pulse" : ""}`} />
+                    <CircleDot className="w-3 h-3" />
                     <span className="text-[10px] font-bold uppercase tracking-wider">{res.status.replace("_", " ")}</span>
                   </div>
                 </div>

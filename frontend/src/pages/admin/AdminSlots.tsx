@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import api from "@/lib/api";
 import { useSocket } from "@/hooks/useSocket";
 import AdminCouponField, { type AppliedAdminCoupon } from "@/components/admin/AdminCouponField";
+import { AdminPageHeader } from "@/components/admin/AdminPrimitives";
 
 export default function AdminSlots() {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
@@ -347,6 +348,16 @@ export default function AdminSlots() {
 
   return (
     <div className="space-y-6">
+      <AdminPageHeader
+        title="Daily Slots"
+        description="Inspect live hourly availability, block maintenance windows, or create walk-in bookings."
+        actions={
+          <Button onClick={() => openModal("add")} size="sm" className="w-full sm:w-auto">
+            <Plus className="w-4 h-4 mr-1.5" /> Custom Slot
+          </Button>
+        }
+      />
+
       {/* Facility filter */}
       <div className="flex overflow-x-auto flex-nowrap gap-2 pb-1 scrollbar-hide">
         {facilityTypes.map((f) => (
@@ -354,8 +365,7 @@ export default function AdminSlots() {
             onClick={() => {
               handleFacilityChange(f);
               setSelectedTable(1);
-            }}
-            className={facility === f ? "bg-gradient-turf text-primary-foreground" : ""}>
+            }}>
             {getFacilityLabel(f)}
           </Button>
         ))}
@@ -412,10 +422,6 @@ export default function AdminSlots() {
                   />
                 </PopoverContent>
               </Popover>
-
-              <Button onClick={() => openModal("add")} className="bg-gradient-turf text-primary-foreground shadow-turf h-10 w-full sm:w-auto px-4">
-                <Plus className="w-4 h-4 mr-2" /> Custom Slot
-              </Button>
             </div>
           </div>
 
@@ -567,8 +573,8 @@ export default function AdminSlots() {
                     } ${isRunning ? 'ring-2 ring-green-500/60 ring-offset-2 ring-offset-background' : ''}`}>
                     
                     {isRunning && (
-                      <div className="flex items-center gap-1.5 text-green-500 font-bold text-[10px] uppercase tracking-wider mb-3 bg-green-500/10 w-fit px-2 py-1 rounded-md animate-pulse">
-                        <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-ping"></div>
+                      <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold text-[10px] uppercase tracking-wider mb-3 bg-emerald-500/10 w-fit px-2 py-1 rounded-md">
+                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
                         Live • {formatCountdown(remainingSecs)}
                       </div>
                     )}
@@ -639,7 +645,7 @@ export default function AdminSlots() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsModalOpen(false)}>Cancel</Button>
-            <Button onClick={handleSaveSlot} className="bg-gradient-turf text-primary-foreground shadow-turf">
+            <Button onClick={handleSaveSlot}>
               {modalMode === "add" ? "Create Slot" : "Save Changes"}
             </Button>
           </DialogFooter>
@@ -930,7 +936,7 @@ export default function AdminSlots() {
                 <Button
                   type="submit"
                   disabled={submittingBooking}
-                  className="flex-1 bg-gradient-turf text-primary-foreground font-bold shadow-turf"
+                  className="flex-1 font-semibold"
                 >
                   {submittingBooking ? "Booking..." : "Confirm Booking"}
                 </Button>

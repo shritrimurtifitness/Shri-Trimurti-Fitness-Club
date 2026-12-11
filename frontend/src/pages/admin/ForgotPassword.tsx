@@ -1,114 +1,119 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
-import { Mail, ArrowLeft, Send, CheckCircle2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Mail, Send } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import AuthSplitShell from "@/components/auth/AuthSplitShell";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
+    if (!email.trim() || !email.includes("@")) {
+      setErrorMsg("Enter a valid admin email address.");
+      return;
+    }
+
     setLoading(true);
     try {
-      await api.post("/auth/forgot-password", { email });
+      await api.post("/auth/forgot-password", { email: email.trim() });
       setSubmitted(true);
-      toast.success("Reset link sent!");
+      toast.success("Password reset link sent.");
     } catch (err: any) {
-      toast.error(err.response?.data?.error || "Something went wrong");
+      const msg = err.response?.data?.error || "Unable to send reset link right now.";
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
   };
 
-  if (submitted) {
-    return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="w-full max-w-md bg-card border border-border p-8 rounded-2xl shadow-xl text-center space-y-6"
-        >
-          <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-            <CheckCircle2 className="w-8 h-8 text-primary" />
-          </div>
-          <h2 className="text-2xl font-bold text-foreground">Check Your Email</h2>
-          <p className="text-muted-foreground">
-            If an account exists for <span className="text-foreground font-semibold">{email}</span>, 
-            you will receive a password reset link shortly.
-          </p>
-          <div className="pt-4">
-            <Link to="/admin/login">
-              <Button variant="outline" className="w-full">
-                <ArrowLeft className="w-4 h-4 mr-2" /> Back to Login
-              </Button>
-            </Link>
-          </div>
-        </motion.div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
-      <div className="absolute top-8 left-8">
-        <Link to="/admin/login" className="flex items-center text-sm text-muted-foreground hover:text-foreground transition-colors">
-          <ArrowLeft className="w-4 h-4 mr-2" /> Back to Login
-        </Link>
-      </div>
-
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md space-y-8"
-      >
-        <div className="text-center space-y-2">
-          <h1 className="text-3xl font-black tracking-tighter text-foreground">Forgot Password?</h1>
-          <p className="text-muted-foreground">Enter your admin email and we'll send you a secure link to reset your password.</p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="bg-card border border-border p-8 rounded-2xl shadow-xl space-y-6">
-          <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground ml-1">Admin Email</label>
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input 
-                type="email" 
-                placeholder="admin@shritrimurtifitnessclub.in" 
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="pl-10 h-12 bg-background border-border focus:ring-2 focus:ring-primary/20"
-              />
+    <AuthSplitShell
+      title={submitted ? "Check Your Inbox" : "Reset Password"}
+      subtitle={
+        submitted
+          ? "A password recovery email has been dispatched if that address matches an administrator account."
+          : "Enter your registered administrator email to receive a secure password reset link."
+      }
+      backTo={{ label: "Back to Sign In", to: "/admin/login" }}
+    >
+      <div className="rounded-2xl border border-border bg-card p-6 sm:p-7 shadow-xs">
+        {submitted ? (
+          <div className="space-y-5 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-success/30 bg-success/12 text-success">
+              <CheckCircle2 className="h-6 w-6" />
             </div>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Check <strong className="text-foreground">{email}</strong> for your password reset link. Check spam or junk folders if it does not arrive within 2 minutes.
+            </p>
+            <Button asChild variant="outline" className="w-full h-11 font-semibold gap-2">
+              <Link to="/admin/login">
+                <ArrowLeft className="h-4 w-4" />
+                Return to Sign In
+              </Link>
+            </Button>
           </div>
-
-          <Button 
-            disabled={loading} 
-            className="w-full h-12 bg-gradient-turf text-primary-foreground font-bold shadow-lg shadow-primary/20"
-          >
-            {loading ? (
-              <div className="flex items-center gap-2">
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Sending...
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Send className="w-4 h-4" /> Send Reset Link
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            {errorMsg && (
+              <div
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium text-destructive"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{errorMsg}</span>
               </div>
             )}
-          </Button>
-        </form>
 
-        <p className="text-center text-xs text-muted-foreground">
-          Contact the technical administrator if you've lost access to your email account.
-        </p>
-      </motion.div>
-    </div>
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="forgot-email"
+                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+              >
+                Admin Email Address
+              </Label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="forgot-email"
+                  type="email"
+                  placeholder="shritrimurtifitness@gmail.com"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setErrorMsg(null);
+                  }}
+                  autoComplete="email"
+                  className="pl-10 h-11"
+                />
+              </div>
+            </div>
+
+            <Button type="submit" disabled={loading} className="w-full h-11 font-semibold gap-2">
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Sending Reset Link…
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4" />
+                  Send Reset Link
+                </>
+              )}
+            </Button>
+          </form>
+        )}
+      </div>
+    </AuthSplitShell>
   );
 }
